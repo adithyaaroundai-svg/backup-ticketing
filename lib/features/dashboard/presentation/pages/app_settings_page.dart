@@ -32,10 +32,10 @@ class _AppSettingsPageState extends ConsumerState<AppSettingsPage>
   late TabController _tabController;
 
   // App Version Control state
-  final _minVersionCodeCtrl = TextEditingController(text: '4');
-  final _latestVersionCodeCtrl = TextEditingController(text: '4');
-  final _minVersionNameCtrl = TextEditingController(text: '1.0.3');
-  final _latestVersionNameCtrl = TextEditingController(text: '1.0.3');
+  final _minVersionCodeCtrl = TextEditingController(text: '5');
+  final _latestVersionCodeCtrl = TextEditingController(text: '5');
+  final _minVersionNameCtrl = TextEditingController(text: '1.0.4');
+  final _latestVersionNameCtrl = TextEditingController(text: '1.0.4');
   final _updateTitleCtrl = TextEditingController(text: 'Update Required');
   final _updateMessageCtrl = TextEditingController(
     text: 'A newer version of TallyCare is available on Google Play. Please update the app to continue using it.',

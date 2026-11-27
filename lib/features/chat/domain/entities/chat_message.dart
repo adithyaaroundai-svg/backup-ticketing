@@ -34,8 +34,16 @@ abstract class ChatMessage with _$ChatMessage {
     @JsonKey(name: 'rich_text_delta') List<dynamic>? richTextDelta,
   }) = _ChatMessage;
 
-  factory ChatMessage.fromJson(Map<String, dynamic> json) =>
-      _$ChatMessageFromJson(json);
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    if (json.containsKey('content') && json['content'] is String) {
+      final str = json['content'] as String;
+      if (str.contains('\uFFFD')) {
+        json = Map<String, dynamic>.from(json);
+        json['content'] = str.replaceAll('\uFFFD', "'");
+      }
+    }
+    return _$ChatMessageFromJson(json);
+  }
 
   /// Realtime payloads often contain nested `Map<dynamic, dynamic>` values
   /// and loose scalars. Parsing those through generated `fromJson` throws and
@@ -55,7 +63,8 @@ abstract class ChatMessage with _$ChatMessage {
           (receiverId == null || receiverId.isEmpty) ? null : receiverId;
       normalized['sender_name'] = normalized['sender_name']?.toString() ?? '';
       normalized['sender_role'] = normalized['sender_role']?.toString() ?? '';
-      normalized['content'] = normalized['content']?.toString() ?? '';
+      final contentStr = normalized['content']?.toString() ?? '';
+      normalized['content'] = contentStr.replaceAll('\uFFFD', "'");
 
       final created = normalized['created_at'];
       if (created is DateTime) {

@@ -631,7 +631,7 @@ class _TopNav extends ConsumerWidget {
             currentUser?.isSupportHead == true);
     final canViewDeals = false; // Hidden for now per user request
 
-    final int _dmUnread = ref.watch(dmConversationsProvider.select<int>((map) => map.values.fold<int>(0, (sum, conv) => sum + conv.unreadCount)));
+    final int _dmUnread = ref.watch(dmConversationsProvider.select<int>((map) => map.values.fold<int>(0, (sum, conv) => sum + (conv.isOpen ? 0 : conv.unreadCount))));
     final List<String> _customChIds = ref.watch(customChannelsProvider).asData?.value.map((c) => c.id).toList() ?? [];
     final int _customChUnread = ref.watch(totalCustomChannelUnreadProvider(_customChIds));
     final int unreadCount = (ref.watch(chatUnreadCountProvider) + ref.watch(allAroundTallyUnreadCountProvider) + _dmUnread + _customChUnread).toInt();
@@ -2150,7 +2150,7 @@ class _BottomNav extends ConsumerWidget {
     final isWhiteTheme = themeType == AppThemeType.white;
     final isLight = isWhiteTheme;
 
-    final int totalDmUnread = ref.watch(dmConversationsProvider.select<int>((map) => map.values.fold<int>(0, (sum, conv) => sum + conv.unreadCount)));
+    final int totalDmUnread = ref.watch(dmConversationsProvider.select<int>((map) => map.values.fold<int>(0, (sum, conv) => sum + (conv.isOpen ? 0 : conv.unreadCount))));
     final List<String> customChannelIds = ref.watch(customChannelsProvider).asData?.value.map((c) => c.id).toList() ?? [];
     final int totalCustomChannelUnread = ref.watch(totalCustomChannelUnreadProvider(customChannelIds));
     final int aggregateUnread = (ref.watch(chatUnreadCountProvider) + ref.watch(allAroundTallyUnreadCountProvider) + totalDmUnread + totalCustomChannelUnread).toInt();
@@ -2881,7 +2881,7 @@ class _ChannelsListState extends ConsumerState<_ChannelsList> {
     final isChatActive = currentPath == '/chat';
     final agentsAsync = ref.watch(agentsListProvider);
     final conversations = ref.watch(dmConversationsProvider);
-    final int dmSectionUnread = conversations.values.fold<int>(0, (sum, conv) => sum + conv.unreadCount);
+    final int dmSectionUnread = conversations.values.fold<int>(0, (sum, conv) => sum + (conv.isOpen ? 0 : conv.unreadCount));
     final currentUser = ref.watch(authProvider);
     final customChannelsAsync = ref.watch(customChannelsProvider);
 
@@ -3866,6 +3866,7 @@ class _SidebarDmTile extends ConsumerWidget {
     final isSelected = normCurrentPath == '/chat/dm/$normAgentId' ||
         normCurrentPath.startsWith('/chat/dm/$normAgentId?') ||
         normCurrentPath.startsWith('/chat/dm/$normAgentId/');
+    final effectiveUnreadCount = isSelected ? 0 : unreadCount;
 
     return Material(
       color: Colors.transparent,
@@ -3981,17 +3982,17 @@ class _SidebarDmTile extends ConsumerWidget {
                       child: Text(
                         name,
                         style: TextStyle(
-                          color: (isSelected || unreadCount > 0)
+                          color: (isSelected || effectiveUnreadCount > 0)
                               ? textColorPrimary
                               : textColor70,
                           fontSize: 13,
-                          fontWeight: (isSelected || unreadCount > 0) ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: (isSelected || effectiveUnreadCount > 0) ? FontWeight.w700 : FontWeight.w500,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (unreadCount > 0) ...[
+                    if (effectiveUnreadCount > 0) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -4003,9 +4004,9 @@ class _SidebarDmTile extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          unreadCount > 99
+                          effectiveUnreadCount > 99
                               ? '99+'
-                              : unreadCount.toString(),
+                              : effectiveUnreadCount.toString(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,

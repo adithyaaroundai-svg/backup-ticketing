@@ -296,9 +296,13 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
   @override
   void dispose() {
     try {
-      if (ref.read(currentOpenChannelProvider) == widget.channelId) {
-        ref.read(currentOpenChannelProvider.notifier).state = null;
-      }
+      final container = ProviderScope.containerOf(context, listen: false);
+      final channelId = widget.channelId;
+      Future.microtask(() {
+        if (container.read(currentOpenChannelProvider) == channelId) {
+          container.read(currentOpenChannelProvider.notifier).state = null;
+        }
+      });
     } catch (_) {}
     _dragDropPasteSub?.cancel();
     _messageCtrl.dispose();
@@ -1346,12 +1350,11 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
                                       .read(customChannelRepositoryProvider)
                                       .removeMemberFromChannel(channel.id, currentUserId);
                                   ref.invalidate(customChannelsProvider);
-                                  if (ctx.mounted) {
+                                  if (ctx.mounted && Navigator.canPop(ctx)) {
                                     Navigator.pop(ctx); // close info page
                                   }
                                   if (context.mounted) {
-                                    Navigator.pop(context); // close channel chat page
-                                    context.go('/chat');    // go to global chat
+                                    context.go('/chat'); // go to global chat
                                   }
                                 } catch (e) {
                                   if (ctx.mounted) {

@@ -401,9 +401,12 @@ class _GlobalChatPageState extends ConsumerState<GlobalChatPage>
   @override
   void dispose() {
     try {
-      if (ref.read(currentOpenChannelProvider) == 'support-chat') {
-        ref.read(currentOpenChannelProvider.notifier).state = null;
-      }
+      final container = ProviderScope.containerOf(context, listen: false);
+      Future.microtask(() {
+        if (container.read(currentOpenChannelProvider) == 'support-chat') {
+          container.read(currentOpenChannelProvider.notifier).state = null;
+        }
+      });
     } catch (_) {}
     _dragDropPasteSub?.cancel();
     _messageCtrl.dispose();
@@ -2241,80 +2244,25 @@ class _ChatBubble extends ConsumerWidget {
   }
 
   String? _extractTicketId(String content) {
-    print('=== TICKET ID EXTRACTION DEBUG ===');
-
-    print(
-      'Full content: ${content.length > 200 ? '${content.substring(0, 200)}...' : content}',
-    );
-
-    // Method 1: Standard line-by-line extraction
-
     for (final line in content.split('\n')) {
-      print('Checking line: "$line"');
-
       if (line.startsWith('TicketID: ')) {
-        final ticketId = line.substring('TicketID: '.length).trim();
-
-        print('✅ Found ticket ID (method 1): $ticketId');
-
-        return ticketId;
+        return line.substring('TicketID: '.length).trim();
       }
     }
-
-    // Method 2: Regex extraction
-
     if (content.contains('TicketID:')) {
       final match = RegExp(r'TicketID:\s*([^\s\n]+)').firstMatch(content);
-
-      if (match != null) {
-        final ticketId = match.group(1);
-
-        print('✅ Found ticket ID (method 2): $ticketId');
-
-        return ticketId;
-      }
+      if (match != null) return match.group(1);
     }
-
-    // Method 3: Try to extract any UUID-like pattern
-
     final uuidMatch = RegExp(
       r'([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})',
       caseSensitive: false,
     ).firstMatch(content);
-
-    if (uuidMatch != null) {
-      final ticketId = uuidMatch.group(1);
-
-      print('✅ Found UUID-like ticket ID (method 3): $ticketId');
-
-      return ticketId;
-    }
-
-    // Method 4: Try to extract any alphanumeric ID that looks like a ticket ID
-
+    if (uuidMatch != null) return uuidMatch.group(1);
     final idMatch = RegExp(
       r'([a-f0-9]{20,})',
       caseSensitive: false,
     ).firstMatch(content);
-
-    if (idMatch != null) {
-      final ticketId = idMatch.group(1);
-
-      print('✅ Found long alphanumeric ID (method 4): $ticketId');
-
-      return ticketId;
-    }
-
-    // Method 5: Fallback - try to find ticket by matching content with existing tickets
-
-    print('Trying fallback method - matching content with existing tickets...');
-
-    // This will be handled in the calling function where we have access to the tickets list
-
-    print('❌ No ticket ID found in content');
-
-    print('=== END EXTRACTION DEBUG ===');
-
+    if (idMatch != null) return idMatch.group(1);
     return null;
   }
 

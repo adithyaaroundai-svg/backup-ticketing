@@ -511,6 +511,7 @@ class ChatRepository {
         conversations[partnerId] = {
           'last_message': msg,
           'unread_message_ids': <String>{},
+          'read_message_ids': <String>{},
           'message_ids': <String>{},
           'total_message_count': 0,
         };
@@ -529,6 +530,8 @@ class ChatRepository {
       if (isIncoming) {
         if (!readMessageIds.contains(msg.id)) {
           (conv['unread_message_ids'] as Set<String>).add(msg.id);
+        } else {
+          ((conv['read_message_ids'] ??= <String>{}) as Set<String>).add(msg.id);
         }
       }
     }

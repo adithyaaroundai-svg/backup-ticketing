@@ -57,6 +57,7 @@ import 'core/services/local_notification_service.dart';
 import 'core/widgets/app_update_gate.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'features/chat/data/local/hive_chat_message.dart';
 import 'package:ticketing_system/core/design_system/layout/main_layout.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -67,6 +68,13 @@ import 'core/services/global_chat_notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Pre-initialize LucideIcons on the top-level stack frame so DDC on Flutter Web
+  // does not exceed browser call stack depth when lazily loading its thousands of getters deep in widget trees.
+  try {
+    final _ = LucideIcons.sparkles;
+  } catch (_) {}
+
   try {
     await dotenv.load(fileName: ".env");
   } catch (e) {
@@ -182,22 +190,32 @@ String _getHomeRouteForAgent(Agent? agent) {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authProvider);
+  final authNotifier = ValueNotifier<Agent?>(ref.read(authProvider));
+  ref.listen<Agent?>(authProvider, (prev, next) {
+    if (prev?.id != next?.id || prev?.role != next?.role) {
+      authNotifier.value = next;
+    }
+  });
+  ref.onDispose(authNotifier.dispose);
 
-  final isLoggedIn = authState != null;
-  final isAdmin = authState?.isAdmin ?? false;
-  final isSupportHead = authState?.isSupportHead ?? false;
-  final isAccountant = authState?.isAccountant ?? false;
-  final isSupport = authState?.isSupport ?? false;
-  final isHR = authState?.isHR ?? false;
-  final isProjectCoordinator = authState?.isProjectCoordinator ?? false;
-  final isSoftwareDeveloper = authState?.isSoftwareDeveloper ?? false;
+  final initialAuth = ref.read(authProvider);
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
+    refreshListenable: authNotifier,
     debugLogDiagnostics: false,
-    initialLocation: authState == null ? '/login' : '/',
+    initialLocation: initialAuth == null ? '/login' : '/',
     redirect: (context, state) {
+      final authState = ref.read(authProvider);
+      final isLoggedIn = authState != null;
+      final isAdmin = authState?.isAdmin ?? false;
+      final isSupportHead = authState?.isSupportHead ?? false;
+      final isAccountant = authState?.isAccountant ?? false;
+      final isSupport = authState?.isSupport ?? false;
+      final isHR = authState?.isHR ?? false;
+      final isProjectCoordinator = authState?.isProjectCoordinator ?? false;
+      final isSoftwareDeveloper = authState?.isSoftwareDeveloper ?? false;
+
       // Read settings dynamically to avoid destroying GoRouter instance on load
       final appSettingsAsync = ref.read(appSettingsProvider);
       final appSettings = appSettingsAsync.maybeWhen(

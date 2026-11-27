@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/design_system/theme/app_colors.dart';
 import '../providers/auth_provider.dart';
 
@@ -175,8 +174,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    LucideIcons.award,
-                                    size: 14,
+                                    Icons.workspace_premium_rounded,
+                                    size: 15,
                                     color: AppColors.warning,
                                   ),
                                   const SizedBox(width: 6),
@@ -209,7 +208,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      LucideIcons.headphones,
+                                      Icons.headset_mic_rounded,
                                       size: 18,
                                       color: AppColors.slate600,
                                     ),
@@ -241,7 +240,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   labelText: 'Username',
                                   hintText: 'Enter your username',
                                   prefixIcon: Icon(
-                                    LucideIcons.user,
+                                    Icons.person_outline_rounded,
                                     size: 20,
                                     color: AppColors.slate400,
                                   ),
@@ -286,7 +285,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   labelText: 'Password',
                                   hintText: 'Enter your password',
                                   prefixIcon: Icon(
-                                    LucideIcons.lock,
+                                    Icons.lock_outline_rounded,
                                     size: 20,
                                     color: AppColors.slate400,
                                   ),
@@ -367,7 +366,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                               ),
                                               const SizedBox(width: 8),
                                               const Icon(
-                                                LucideIcons.arrowRight,
+                                                Icons.arrow_forward_rounded,
                                                 size: 20,
                                               ),
                                             ],
@@ -384,7 +383,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                     child: TextButton.icon(
                                       onPressed: () => context.go('/reset-password'),
                                       icon: Icon(
-                                        LucideIcons.keyRound,
+                                        Icons.key_rounded,
                                         size: 16,
                                         color: AppColors.slate600,
                                       ),
@@ -413,7 +412,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                     child: TextButton.icon(
                                       onPressed: () => context.go('/admin-signup'),
                                       icon: Icon(
-                                        LucideIcons.userPlus,
+                                        Icons.person_add_alt_1_rounded,
                                         size: 16,
                                         color: AppColors.primary,
                                       ),
@@ -460,15 +459,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         runSpacing: 8,
                         children: [
                           _buildContactItem(
-                            icon: LucideIcons.phone,
+                            icon: Icons.phone_outlined,
                             text: '+91-93885-13999',
                           ),
                           _buildContactItem(
-                            icon: LucideIcons.mail,
+                            icon: Icons.mail_outline_rounded,
                             text: 'sales@aroundtally.com',
                           ),
                           _buildContactItem(
-                            icon: LucideIcons.mapPin,
+                            icon: Icons.location_on_outlined,
                             text: 'Kochi, Kerala',
                           ),
                         ],

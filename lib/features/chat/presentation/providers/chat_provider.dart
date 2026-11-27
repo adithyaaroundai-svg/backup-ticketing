@@ -2704,6 +2704,7 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
 
     // 2. Restore Hive cache for instant offline startup
     try {
+      await ReadReceiptsTracker.preload();
       final cachedMessages = await cacheService.readAllDmMessages(currentUserId);
       final cacheMap = <String, DmConversationState>{};
       for (final msg in cachedMessages) {
@@ -2715,29 +2716,24 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
         if (partnerId.isEmpty || partnerId == normUserId) continue;
         _seenMessageIds.add(msg.id);
 
-        final isIncoming = senderNorm != normUserId;
         final isOpen = (_ref.read(currentOpenConversationProvider)?.trim().toLowerCase()) == partnerId;
-        final isUnread = isIncoming && !isOpen && !ReadReceiptsTracker.getReadBy(msg.id).contains(normUserId);
 
         final existing = cacheMap[partnerId];
         if (existing == null) {
-          final unreadIds = isUnread ? {msg.id} : <String>{};
           cacheMap[partnerId] = DmConversationState(
             partnerId: partnerId,
             lastMessage: msg,
-            unreadCount: unreadIds.length,
+            unreadCount: 0,
             isOpen: isOpen,
-            unreadMessageIds: unreadIds,
+            unreadMessageIds: const {},
             totalMessageCount: 1,
           );
         } else {
           final isNewer = msg.createdAt.isAfter(existing.lastMessage!.createdAt) || msg.createdAt.isAtSameMomentAs(existing.lastMessage!.createdAt);
-          final unreadIds = Set<String>.from(existing.unreadMessageIds);
-          if (isUnread) unreadIds.add(msg.id);
           cacheMap[partnerId] = existing.copyWith(
             lastMessage: isNewer ? msg : existing.lastMessage,
-            unreadCount: unreadIds.length,
-            unreadMessageIds: unreadIds,
+            unreadCount: 0,
+            unreadMessageIds: const {},
             totalMessageCount: existing.totalMessageCount + 1,
           );
         }
@@ -2761,8 +2757,15 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
         final data = entry.value;
         final lastMsg = data['last_message'] as ChatMessage?;
         final unreadIds = data['unread_message_ids'] as Set<String>? ?? {};
+        final readIds = data['read_message_ids'] as Set<String>? ?? {};
         final fetchedIds = data['message_ids'] as Set<String>? ?? {};
         final totalCount = data['total_message_count'] as int? ?? 0;
+
+        if (readIds.isNotEmpty) {
+          ReadReceiptsTracker.injectReceipts({
+            for (final id in readIds) id: {normUserId}
+          });
+        }
 
         for (final id in fetchedIds) {
           _seenMessageIds.add(id);
@@ -2800,6 +2803,21 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
           );
         }
       }
+
+      // Any conversation present in nextState that is NOT in bootstrapData
+      // has had no recent messages, so ensure it has 0 unread messages
+      for (final existingPartner in nextState.keys) {
+        if (!bootstrapData.containsKey(existingPartner)) {
+          final existing = nextState[existingPartner]!;
+          if (existing.unreadCount > 0 || existing.unreadMessageIds.isNotEmpty) {
+            nextState[existingPartner] = existing.copyWith(
+              unreadCount: 0,
+              unreadMessageIds: const {},
+            );
+          }
+        }
+      }
+
       _commit(nextState);
     } catch (e) {
       debugPrint('Error running DM bootstrap from Supabase: $e');
@@ -2863,8 +2881,15 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
         final data = entry.value;
         final lastMsg = data['last_message'] as ChatMessage?;
         final unreadIds = data['unread_message_ids'] as Set<String>? ?? {};
+        final readIds = data['read_message_ids'] as Set<String>? ?? {};
         final fetchedIds = data['message_ids'] as Set<String>? ?? {};
         final totalCount = data['total_message_count'] as int? ?? 0;
+
+        if (readIds.isNotEmpty) {
+          ReadReceiptsTracker.injectReceipts({
+            for (final id in readIds) id: {authUser.id.trim().toLowerCase()}
+          });
+        }
 
         for (final id in fetchedIds) {
           _seenMessageIds.add(id);
@@ -2876,13 +2901,7 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
 
         final isOpen = (_ref.read(currentOpenConversationProvider)?.trim().toLowerCase()) == partnerId;
         final existing = nextState[partnerId];
-        final preserved = <String>{};
-        if (!isOpen && existing != null) {
-          for (final id in existing.unreadMessageIds) {
-            if (!fetchedIds.contains(id)) preserved.add(id);
-          }
-        }
-        final finalUnreadIds = isOpen ? <String>{} : {...unreadIds, ...preserved};
+        final finalUnreadIds = isOpen ? <String>{} : unreadIds;
         
         if (isOpen && unreadIds.isNotEmpty) {
           ReadReceiptsTracker.markMultipleAsRead(unreadIds.toList(), currentUserId);
@@ -2908,6 +2927,21 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
           );
         }
       }
+
+      // Any conversation present in nextState that is NOT in bootstrapData
+      // has had no recent messages, so ensure it has 0 unread messages
+      for (final existingPartner in nextState.keys) {
+        if (!bootstrapData.containsKey(existingPartner)) {
+          final existing = nextState[existingPartner]!;
+          if (existing.unreadCount > 0 || existing.unreadMessageIds.isNotEmpty) {
+            nextState[existingPartner] = existing.copyWith(
+              unreadCount: 0,
+              unreadMessageIds: const {},
+            );
+          }
+        }
+      }
+
       _commit(nextState);
     } catch (e) {
       debugPrint('Error refreshing DM conversations: $e');
@@ -3047,32 +3081,32 @@ class DmConversationEngine extends Notifier<Map<String, DmConversationState>> {
 
   void markConversationAsRead(String partnerId) {
     final normPartnerId = partnerId.trim().toLowerCase();
+    final authUser = _ref.read(authProvider);
+    final myId = authUser?.id;
+
+    // Immediately clear in state and UI so badges don't stick or lag
+    final currentMap = state;
+    final conv = currentMap[normPartnerId];
+    if (conv != null) {
+      final idsToMarkRead = Set<String>.from(conv.unreadMessageIds);
+      if (conv.unreadCount > 0 || conv.unreadMessageIds.isNotEmpty || !conv.isOpen) {
+        final nextMap = Map<String, DmConversationState>.from(currentMap);
+        nextMap[normPartnerId] = conv.copyWith(
+          isOpen: (_ref.read(currentOpenConversationProvider)?.trim().toLowerCase()) == normPartnerId,
+          unreadCount: 0,
+          unreadMessageIds: const {},
+          lastReadAt: DateTime.now().toUtc(),
+        );
+        _commit(nextMap);
+      }
+      if (myId != null && idsToMarkRead.isNotEmpty) {
+        ReadReceiptsTracker.markMultipleAsRead(idsToMarkRead.toList(), myId);
+      }
+    }
+
     if (_isBootstrapping) {
       _pendingConversationReads.add(normPartnerId);
       return;
-    }
-    
-    final authUser = _ref.read(authProvider);
-    if (authUser == null) return;
-    final myId = authUser.id;
-    
-    final currentMap = state;
-    final conv = currentMap[normPartnerId];
-    if (conv == null) return;
-
-    if (conv.unreadCount > 0 || !conv.isOpen) {
-      final idsToMarkRead = Set<String>.from(conv.unreadMessageIds);
-      final nextMap = Map<String, DmConversationState>.from(currentMap);
-      nextMap[normPartnerId] = conv.copyWith(
-        isOpen: (_ref.read(currentOpenConversationProvider)?.trim().toLowerCase()) == normPartnerId,
-        unreadCount: 0,
-        unreadMessageIds: const {},
-        lastReadAt: DateTime.now().toUtc(),
-      );
-      _commit(nextMap);
-      if (idsToMarkRead.isNotEmpty) {
-        ReadReceiptsTracker.markMultipleAsRead(idsToMarkRead.toList(), myId);
-      }
     }
   }
 
@@ -3349,7 +3383,8 @@ final sharedLinksProvider = FutureProvider.family<List<ChatMessage>, ({String ch
 
 final dmUnreadCountProvider = Provider.family<int, String>((ref, partnerId) {
   final normalizedId = partnerId.trim().toLowerCase();
+  final openPartner = ref.watch(currentOpenConversationProvider)?.trim().toLowerCase();
+  if (openPartner == normalizedId) return 0;
   final count = ref.watch(dmConversationsProvider.select((map) => map[normalizedId]?.unreadCount ?? 0));
-  print('dmUnreadCountProvider UI for $normalizedId = $count');
   return count;
 });

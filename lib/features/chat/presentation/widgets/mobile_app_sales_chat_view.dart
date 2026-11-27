@@ -126,9 +126,12 @@ class _MobileAppSalesChatViewState extends ConsumerState<MobileAppSalesChatView>
   @override
   void dispose() {
     try {
-      if (ref.read(currentOpenChannelProvider) == _channelId) {
-        ref.read(currentOpenChannelProvider.notifier).state = null;
-      }
+      final container = ProviderScope.containerOf(context, listen: false);
+      Future.microtask(() {
+        if (container.read(currentOpenChannelProvider) == _channelId) {
+          container.read(currentOpenChannelProvider.notifier).state = null;
+        }
+      });
     } catch (_) {}
     _messageCtrl.dispose();
     _scrollCtrl.dispose();

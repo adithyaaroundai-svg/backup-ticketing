@@ -25,6 +25,9 @@ import '../widgets/chat_drop_overlay.dart';
 import '../../../../core/services/chat_drag_drop_paste_helper.dart';
 import '../../../../core/utils/storage_utils.dart';
 
+
+
+
 IconData _getFileIcon(String? fileType) {
   if (fileType == null) return Icons.insert_drive_file;
   
@@ -151,9 +154,12 @@ class _AllAroundTallyChatPageState extends ConsumerState<AllAroundTallyChatPage>
   @override
   void dispose() {
     try {
-      if (ref.read(currentOpenChannelProvider) == 'all-aroundtally') {
-        ref.read(currentOpenChannelProvider.notifier).state = null;
-      }
+      final container = ProviderScope.containerOf(context, listen: false);
+      Future.microtask(() {
+        if (container.read(currentOpenChannelProvider) == 'all-aroundtally') {
+          container.read(currentOpenChannelProvider.notifier).state = null;
+        }
+      });
     } catch (_) {}
     _dragDropPasteSub?.cancel();
     _ctrl.dispose();
