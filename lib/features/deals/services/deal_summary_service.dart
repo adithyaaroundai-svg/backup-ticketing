@@ -343,7 +343,7 @@ class DealSummaryService {
     }
   }
 
-  /// Internal 5:00 PM check
+  /// Internal 5:00 PM check — pushes all agents' daily deal summaries at/after 5:00 PM IST.
   static Future<void> _checkAndSendIfDue(WidgetRef ref) async {
     if (_isRunning) return;
 
@@ -351,66 +351,146 @@ class DealSummaryService {
       final currentAgent = ref.read(authProvider);
       if (currentAgent == null) return;
 
-      // Only for agents who have Deals Tracker
-      if (currentAgent.isAdmin || currentAgent.isSoftwareDeveloper) return;
-
       final now = DateTime.now();
       // 5:00 PM or later (17:00 to 23:59)
       if (now.hour < 17) return;
 
       final todayStr = DateFormat('yyyy-MM-dd').format(now);
-      final prefsKey = 'deal_summary_sent_${currentAgent.id}_$todayStr';
+      final batchPrefsKey = 'deal_summary_batch_pushed_$todayStr';
 
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(prefsKey) ?? false) return;
-
-      final client = Supabase.instance.client;
-      final channelId = await getOrCreateDealRegisterChannel();
-
-      // Check if today's summary was already inserted by the server cron or another session
-      if (channelId != null) {
-        final existing = await client
-            .from('chat_messages')
-            .select('id')
-            .eq('channel', channelId)
-            .eq('sender_id', currentAgent.id)
-            .gte('created_at', '${todayStr}T00:00:00.000Z')
-            .limit(1);
-
-        if (existing.isNotEmpty) {
-          await prefs.setBool(prefsKey, true);
-          return;
-        }
-      }
+      if (prefs.getBool(batchPrefsKey) ?? false) return;
 
       _isRunning = true;
+      final client = Supabase.instance.client;
 
-      // Try triggering the centralized batch RPC first so ALL agents are pushed together
+      // 1. Try triggering the centralized server RPC first so ALL agents are pushed together
       try {
         final rpcRes = await client.rpc('push_all_daily_deals_summary_5pm');
         debugPrint('DEBUG: Centralized 5:00 PM push RPC result: $rpcRes');
-        await prefs.setBool(prefsKey, true);
+        await prefs.setBool(batchPrefsKey, true);
         return;
       } catch (rpcErr) {
-        debugPrint('Notice: push_all_daily_deals_summary_5pm RPC not executed ($rpcErr), falling back to client send.');
+        debugPrint('Notice: push_all_daily_deals_summary_5pm RPC not executed ($rpcErr), falling back to client batch send.');
       }
 
-      // Fallback: send individual summary for this agent
-      final deals = await getSenderTodayDeals(currentAgent.id);
-      if (deals.isEmpty) {
-        return;
-      }
-
-      final err = await sendDailySummary(ref: ref, isManual: false);
-      if (err == null) {
-        debugPrint('DEBUG: Automatically sent 5:00 PM deal summary for ${currentAgent.fullName}');
-      } else {
-        debugPrint('Failed to auto-send deal summary: $err');
-      }
+      // 2. Fallback: compile & send today's summaries for ALL agents who logged deals today
+      await _pushAllAgentsSummariesClientFallback(now, todayStr);
+      await prefs.setBool(batchPrefsKey, true);
     } catch (e) {
       debugPrint('Error in _checkAndSendIfDue: $e');
     } finally {
       _isRunning = false;
+    }
+  }
+
+  /// Client-side batch fallback when the server RPC is unavailable.
+  /// Finds every non-admin/non-dev agent with deals logged today whose summary
+  /// has not yet been posted to #deal-register, and posts it.
+  static Future<void> _pushAllAgentsSummariesClientFallback(
+    DateTime now,
+    String todayStr,
+  ) async {
+    final client = Supabase.instance.client;
+    final channelId = await getOrCreateDealRegisterChannel();
+    if (channelId == null) return;
+
+    final todayStartUtc = DateTime(now.year, now.month, now.day).toUtc().toIso8601String();
+
+    final dealsRaw = await client
+        .from('deals')
+        .select()
+        .or('date.eq.$todayStr,created_at.gte.$todayStartUtc')
+        .order('created_at', ascending: true);
+
+    final allDeals = (dealsRaw as List).map((j) => Deal.fromJson(j)).toList();
+    if (allDeals.isEmpty) return;
+
+    // Group deals by createdBy
+    final Map<String, List<Deal>> dealsByAgent = {};
+    for (final d in allDeals) {
+      final uid = d.createdBy?.trim() ?? '';
+      if (uid.isEmpty) continue;
+      dealsByAgent.putIfAbsent(uid, () => []).add(d);
+    }
+    if (dealsByAgent.isEmpty) return;
+
+    // Fetch agent metadata
+    final agentsRaw = await client
+        .from('agents')
+        .select('id, full_name, role, avatar_url')
+        .inFilter('id', dealsByAgent.keys.toList());
+    final Map<String, Map<String, dynamic>> agentById = {
+      for (final a in (agentsRaw as List)) a['id'].toString(): Map<String, dynamic>.from(a),
+    };
+
+    // Check who already has a summary posted to #deal-register today
+    final postedRaw = await client
+        .from('chat_messages')
+        .select('sender_id')
+        .eq('channel', channelId)
+        .gte('created_at', todayStartUtc);
+    final alreadyPostedSenders = (postedRaw as List)
+        .map((r) => r['sender_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final channelMemberIds = await getDealRegisterMemberIds();
+    final nowUtc = DateTime.now().toUtc().toIso8601String();
+
+    for (final entry in dealsByAgent.entries) {
+      final agentId = entry.key;
+      final agentDeals = entry.value;
+      if (agentDeals.isEmpty || alreadyPostedSenders.contains(agentId)) continue;
+
+      final agentInfo = agentById[agentId];
+      if (agentInfo == null) continue;
+      final role = (agentInfo['role']?.toString() ?? '').trim();
+      if (role == 'Admin' || role == 'Software Developer') continue;
+
+      final fullName = agentInfo['full_name']?.toString() ?? 'Agent';
+      final avatarUrl = agentInfo['avatar_url']?.toString();
+
+      // Resolve recipients: saved app_settings -> deal-register channel members -> Anil Kumar
+      Set<String> recipients = {};
+      try {
+        final res = await client
+            .from('app_settings')
+            .select('setting_value')
+            .eq('setting_key', 'deal_summary_recipients_$agentId')
+            .maybeSingle();
+        if (res != null && res['setting_value'] is List) {
+          recipients = (res['setting_value'] as List).map((e) => e.toString()).toSet();
+        }
+      } catch (_) {}
+
+      if (recipients.isEmpty) {
+        recipients = channelMemberIds.where((id) => id != agentId).toSet();
+      }
+      if (recipients.isEmpty) {
+        recipients = {kAnilKumarUserId};
+      }
+
+      final summaryContent = formatSummaryMarkdown(
+        senderName: fullName,
+        senderRole: role.isEmpty ? 'Agent' : role,
+        deals: agentDeals,
+      );
+
+      for (final recipientId in recipients) {
+        await client.from('chat_messages').insert({
+          'id': const Uuid().v4(),
+          'sender_id': agentId,
+          'receiver_id': recipientId,
+          'sender_name': fullName,
+          'sender_role': role.isEmpty ? 'Agent' : role,
+          'sender_avatar_url': avatarUrl,
+          'content': summaryContent,
+          'channel': channelId,
+          'created_at': nowUtc,
+        });
+      }
+      debugPrint('DEBUG: Client batch fallback sent deal summary for $fullName (${agentDeals.length} deals)');
     }
   }
 }

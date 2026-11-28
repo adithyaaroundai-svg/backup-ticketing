@@ -55,7 +55,7 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM public.chat_messages
       WHERE channel = v_channel_id
-        AND sender_id = v_agent.id
+        AND sender_id::text = v_agent.id::text
         AND created_at >= v_today_start_utc
     ) THEN
       CONTINUE; -- Skip: already sent today
@@ -126,8 +126,8 @@ BEGIN
       -- B) Default: Query enrolled members of deal-register channel excluding sender
       SELECT array_agg(user_id::text) INTO v_recipient_ids
       FROM public.channel_members
-      WHERE channel_id = v_channel_id
-        AND user_id <> v_agent.id;
+      WHERE channel_id::text = v_channel_id
+        AND user_id::text <> v_agent.id::text;
     END IF;
 
     -- Ensure Anil Kumar is always included if no recipients returned
