@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/design_system/theme/app_theme.dart';
 import 'core/design_system/theme/app_colors.dart';
 import 'core/design_system/theme/theme_provider.dart';
+import 'core/error/friendly_error.dart';
 import 'features/dashboard/presentation/pages/agent_dashboard_page.dart';
 import 'features/dashboard/presentation/pages/admin_dashboard_page.dart';
 import 'features/chat/presentation/pages/global_chat_page.dart';
@@ -68,6 +69,19 @@ import 'core/services/global_chat_notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Show a friendly card instead of Flutter's raw red error screen while keeping
+  // full technical details in the developer console.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    debugPrint('UI Error caught by ErrorWidget.builder: ${details.exceptionAsString()}');
+    return FriendlyErrorView(
+      title: 'Something went wrong',
+      message: friendlyErrorMessage(
+        details.exception,
+        fallback: 'We ran into a display issue on this screen. Please refresh or go back and try again.',
+      ),
+    );
+  };
   
   // Pre-initialize LucideIcons on the top-level stack frame so DDC on Flutter Web
   // does not exceed browser call stack depth when lazily loading its thousands of getters deep in widget trees.

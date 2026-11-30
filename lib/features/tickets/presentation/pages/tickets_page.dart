@@ -67,6 +67,7 @@ class _TicketsPageState extends ConsumerState<TicketsPage>
   late TabController _amcQuickTabController;
 
   bool _didInitDeepLinkView = false;
+  bool _onlyMyClaimed = false;
 
   final Set<String> _dismissedMyTicketIds = <String>{};
 
@@ -188,7 +189,44 @@ class _TicketsPageState extends ConsumerState<TicketsPage>
                 ],
               );
 
+              final currentUserId = ref.watch(authProvider)?.id;
+              final allTicketsList =
+                  ref.watch(allTicketsStreamProvider).asData?.value ?? const <Ticket>[];
+              final myClaimedCount = currentUserId == null
+                  ? 0
+                  : allTicketsList
+                      .where((t) =>
+                          t.assignedTo == currentUserId &&
+                          !_isCompletedTicket(t))
+                      .length;
+
               final buttons = [
+                OutlinedButton.icon(
+                  icon: Icon(LucideIcons.userCheck, size: 16),
+                  label: Text('My Claimed ($myClaimedCount)'),
+                  onPressed: () =>
+                      setState(() => _onlyMyClaimed = !_onlyMyClaimed),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor:
+                        _onlyMyClaimed ? AppColors.primary : Colors.transparent,
+                    foregroundColor: _onlyMyClaimed
+                        ? Colors.white
+                        : context.adaptiveSlate700,
+                    side: BorderSide(
+                      color: _onlyMyClaimed
+                          ? AppColors.primary
+                          : context.adaptiveSlate300,
+                    ),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    textStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
                 OutlinedButton.icon(
                   icon: Icon(LucideIcons.hourglass, size: 16),
                   label: Text('Unclaimed > 1h'),
@@ -363,8 +401,10 @@ class _TicketsPageState extends ConsumerState<TicketsPage>
         const Divider(height: 1, color: AppColors.slate200),
 
         Expanded(
-          child: Consumer(
-            builder: (context, ref, child) {
+          child: _onlyMyClaimed
+              ? _buildMyTicketsParallelView()
+              : Consumer(
+                  builder: (context, ref, child) {
               final ticketsAsync = ref.watch(paginatedTicketsProvider);
 
               return ticketsAsync.when(skipLoadingOnReload: true, skipLoadingOnRefresh: true, 

@@ -5,7 +5,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/design_system/design_system.dart';
+import '../../../../core/error/friendly_error.dart';
+import '../../../chat/data/repositories/chat_repository.dart';
+import '../../../chat/domain/entities/chat_message.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
+import '../../../chat/presentation/providers/custom_channel_provider.dart';
 import '../../../customers/presentation/widgets/customer_info_card.dart';
 import '../../../customers/presentation/providers/customer_activities_provider.dart';
 import '../../../customers/presentation/providers/customer_provider.dart';
@@ -416,6 +422,14 @@ class _TicketDetailPageState extends ConsumerState<TicketDetailPage> {
             ],
           ),
           actions: [
+            if (ticketsAsync.value != null)
+              IconButton(
+                icon: Icon(LucideIcons.send, size: 18),
+                tooltip: 'Share Ticket to Chat',
+                onPressed: () => _showShareTicketDialog(ticketsAsync.value!),
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(8),
+              ),
             if (canManageAssignment)
               IconButton(
                 icon: Icon(LucideIcons.userPlus, size: 18),
@@ -1734,6 +1748,313 @@ class _TicketDetailPageState extends ConsumerState<TicketDetailPage> {
         ),
       ],
     );
+  }
+
+  Future<void> _showShareTicketDialog(Ticket ticket) async {
+    final currentUser = ref.read(authProvider);
+    if (currentUser == null) return;
+
+    final customer = ref.read(customerProvider(ticket.customerId)).asData?.value;
+    final customerName = customer?.companyName ?? 'Customer';
+
+    final agents = (ref.read(agentsListProvider).asData?.value ?? [])
+        .where((a) => a['id']?.toString() != currentUser.id)
+        .toList();
+    final customChannels =
+        ref.read(customChannelsProvider).asData?.value ?? [];
+
+    String targetType = 'support-chat'; // support-chat | all-aroundtally | custom | dm
+    String? selectedChannelId =
+        customChannels.isNotEmpty ? customChannels.first.id : null;
+    String? selectedAgentId =
+        agents.isNotEmpty ? agents.first['id']?.toString() : null;
+    final noteCtrl = TextEditingController();
+    bool sending = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          return AlertDialog(
+            backgroundColor: context.adaptiveCard,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            title: Row(
+              children: [
+                const Icon(LucideIcons.send, size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'Share Ticket to Chat',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: context.adaptiveSlate900,
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Company: $customerName',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: context.adaptiveSlate900,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Issue: ${ticket.title}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: context.adaptiveSlate600,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Destination',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: context.adaptiveSlate700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('#support-chat'),
+                          selected: targetType == 'support-chat',
+                          onSelected: (_) =>
+                              setDialogState(() => targetType = 'support-chat'),
+                        ),
+                        ChoiceChip(
+                          label: const Text('#all-aroundtally'),
+                          selected: targetType == 'all-aroundtally',
+                          onSelected: (_) => setDialogState(
+                              () => targetType = 'all-aroundtally'),
+                        ),
+                        if (customChannels.isNotEmpty)
+                          ChoiceChip(
+                            label: const Text('Custom Channel'),
+                            selected: targetType == 'custom',
+                            onSelected: (_) =>
+                                setDialogState(() => targetType = 'custom'),
+                          ),
+                        if (agents.isNotEmpty)
+                          ChoiceChip(
+                            label: const Text('Direct Message'),
+                            selected: targetType == 'dm',
+                            onSelected: (_) =>
+                                setDialogState(() => targetType = 'dm'),
+                          ),
+                      ],
+                    ),
+                    if (targetType == 'custom' && customChannels.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedChannelId,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Channel',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: customChannels
+                            .map((ch) => DropdownMenuItem(
+                                  value: ch.id,
+                                  child: Text('#${ch.name}'),
+                                ))
+                            .toList(),
+                        onChanged: (v) =>
+                            setDialogState(() => selectedChannelId = v),
+                      ),
+                    ],
+                    if (targetType == 'dm' && agents.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedAgentId,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Agent',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: agents
+                            .map((a) => DropdownMenuItem(
+                                  value: a['id'].toString(),
+                                  child: Text(
+                                    a['full_name']?.toString() ?? 'Unknown',
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: (v) =>
+                            setDialogState(() => selectedAgentId = v),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Optional note',
+                        hintText: 'Add a quick message for context...',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed:
+                    sending ? null : () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                onPressed: sending
+                    ? null
+                    : () async {
+                        setDialogState(() => sending = true);
+                        try {
+                          final note = noteCtrl.text.trim();
+                          final cardText =
+                              'Company: $customerName\nIssue: ${ticket.title}\nTicketID: ${ticket.ticketId}';
+                          final content =
+                              note.isEmpty ? cardText : '$note\n\n$cardText';
+
+                          final String channel;
+                          String? receiverId;
+                          String targetRoute;
+                          if (targetType == 'all-aroundtally') {
+                            channel = kAllAroundTallyChannel;
+                            targetRoute = '/channel/all-aroundtally';
+                          } else if (targetType == 'custom' &&
+                              selectedChannelId != null) {
+                            channel = selectedChannelId!;
+                            targetRoute = '/c/$selectedChannelId';
+                          } else if (targetType == 'dm' &&
+                              selectedAgentId != null) {
+                            channel = 'dm';
+                            receiverId = selectedAgentId;
+                            targetRoute = '/chat/dm/$selectedAgentId';
+                          } else {
+                            channel = 'support-chat';
+                            targetRoute = '/chat';
+                          }
+
+                          final msgId = const Uuid().v4();
+                          await ref.read(chatRepositoryProvider).sendMessage(
+                                id: msgId,
+                                senderId: currentUser.id,
+                                senderName: currentUser.fullName,
+                                senderRole: currentUser.role,
+                                senderAvatarUrl: currentUser.avatarUrl,
+                                receiverId: receiverId,
+                                content: content,
+                                channel: channel,
+                              );
+
+                          if (channel == 'dm' && receiverId != null) {
+                            ref
+                                .read(dmConversationsProvider.notifier)
+                                .onOptimisticMessageSent(
+                                  ChatMessage(
+                                    id: msgId,
+                                    senderId: currentUser.id,
+                                    receiverId: receiverId,
+                                    senderName: currentUser.fullName,
+                                    senderRole: currentUser.role,
+                                    senderAvatarUrl: currentUser.avatarUrl,
+                                    content: content,
+                                    createdAt: DateTime.now().toUtc(),
+                                    channel: 'dm',
+                                  ),
+                                );
+                          }
+
+                          if (dialogCtx.mounted) {
+                            Navigator.of(dialogCtx).pop();
+                          }
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text('Ticket shared to chat'),
+                                action: SnackBarAction(
+                                  label: 'Open Chat',
+                                  onPressed: () {
+                                    if (mounted) context.go(targetRoute);
+                                  },
+                                ),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setDialogState(() => sending = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  friendlyErrorMessage(
+                                    e,
+                                    fallback: 'Could not share ticket. Please try again.',
+                                  ),
+                                ),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                icon: sending
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(LucideIcons.send, size: 15),
+                label: const Text('Send Ticket Card'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    Future.delayed(const Duration(milliseconds: 300), noteCtrl.dispose);
   }
 }
 
