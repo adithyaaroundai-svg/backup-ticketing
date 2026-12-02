@@ -8,7 +8,9 @@ class Deal {
   final String name;
   final String? companyName;
   final String date;
+  final String? dealTime; // HH:mm (24h local time)
   final String createdAt;
+  final String? createdAtRaw;
   final String remark;
   final String phoneNumber;
   final String? followUpDate;
@@ -19,20 +21,51 @@ class Deal {
     required this.name,
     this.companyName,
     required this.date,
+    this.dealTime,
     required this.createdAt,
+    this.createdAtRaw,
     required this.remark,
     required this.phoneNumber,
     this.followUpDate,
     this.createdBy,
   });
 
+  /// Resolves the deal's local [DateTime] using [date] + [dealTime] when present,
+  /// falling back to [createdAtRaw] in local time.
+  DateTime? get effectiveLocalDateTime {
+    final t = dealTime?.trim() ?? '';
+    if (t.isNotEmpty) {
+      final timeParts = t.split(':');
+      final dateParts = date.trim().split('-');
+      if (timeParts.length >= 2 && dateParts.length == 3) {
+        final y = int.tryParse(dateParts[0]);
+        final m = int.tryParse(dateParts[1]);
+        final d = int.tryParse(dateParts[2]);
+        final hh = int.tryParse(timeParts[0]);
+        final mm = int.tryParse(timeParts[1]);
+        if (y != null && m != null && d != null && hh != null && mm != null) {
+          return DateTime(y, m, d, hh, mm);
+        }
+      }
+    }
+    if (createdAtRaw != null && createdAtRaw!.isNotEmpty) {
+      return DateTime.tryParse(createdAtRaw!)?.toLocal();
+    }
+    return null;
+  }
+
   factory Deal.fromJson(Map<String, dynamic> json) {
+    final rawCreated = json['created_at']?.toString();
     return Deal(
       id: json['id']?.toString() ?? '',
       name: json['name'] as String? ?? '',
       companyName: json['company_name'] as String?,
       date: json['date'] as String? ?? '',
-      createdAt: json['created_at'] != null ? json['created_at'].toString().substring(0, 10) : '',
+      dealTime: json['deal_time'] as String?,
+      createdAt: rawCreated != null && rawCreated.length >= 10
+          ? rawCreated.substring(0, 10)
+          : (rawCreated ?? ''),
+      createdAtRaw: rawCreated,
       remark: json['remark'] as String? ?? '',
       phoneNumber: json['phone_number'] as String? ?? '',
       followUpDate: json['follow_up_date'] != null
@@ -69,6 +102,7 @@ class DealController extends AsyncNotifier<void> {
     required String name,
     String? companyName,
     required String date,
+    String? dealTime,
     required String remark,
     required String phoneNumber,
     String? followUpDate,
@@ -92,6 +126,10 @@ class DealController extends AsyncNotifier<void> {
         'created_by': currentAgent.id,
       };
 
+      if (dealTime != null && dealTime.trim().isNotEmpty) {
+        payload['deal_time'] = dealTime.trim();
+      }
+
       if (companyName != null && companyName.trim().isNotEmpty) {
         payload['company_name'] = companyName.trim();
       }
@@ -101,7 +139,17 @@ class DealController extends AsyncNotifier<void> {
       }
 
       print('DEBUG: Inserting deal payload: $payload');
-      await Supabase.instance.client.from('deals').insert(payload);
+      try {
+        await Supabase.instance.client.from('deals').insert(payload);
+      } on PostgrestException catch (e) {
+        if (payload.containsKey('deal_time') &&
+            e.message.toLowerCase().contains('deal_time')) {
+          payload.remove('deal_time');
+          await Supabase.instance.client.from('deals').insert(payload);
+        } else {
+          rethrow;
+        }
+      }
       state = const AsyncData(null);
       ref.invalidate(dealsProvider);
       return null;
@@ -120,6 +168,7 @@ class DealController extends AsyncNotifier<void> {
     required String name,
     String? companyName,
     required String date,
+    String? dealTime,
     required String remark,
     required String phoneNumber,
     String? followUpDate,
@@ -136,6 +185,9 @@ class DealController extends AsyncNotifier<void> {
         'remark': remark.trim(),
         'phone_number': phoneNumber.trim(),
       };
+      if (dealTime != null && dealTime.trim().isNotEmpty) {
+        updates['deal_time'] = dealTime.trim();
+      }
       if (companyName != null) {
         updates['company_name'] = companyName.trim().isEmpty ? null : companyName.trim();
       }
@@ -144,7 +196,17 @@ class DealController extends AsyncNotifier<void> {
       }
       
       print('DEBUG: Updating deal $id: $updates');
-      await Supabase.instance.client.from('deals').update(updates).eq('id', id);
+      try {
+        await Supabase.instance.client.from('deals').update(updates).eq('id', id);
+      } on PostgrestException catch (e) {
+        if (updates.containsKey('deal_time') &&
+            e.message.toLowerCase().contains('deal_time')) {
+          updates.remove('deal_time');
+          await Supabase.instance.client.from('deals').update(updates).eq('id', id);
+        } else {
+          rethrow;
+        }
+      }
       state = const AsyncData(null);
       ref.invalidate(dealsProvider);
       return null;

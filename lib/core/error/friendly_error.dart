@@ -100,10 +100,10 @@ class FriendlyErrorView extends StatelessWidget {
       child: Material(
         color: const Color(0xFFF8FAFC),
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(

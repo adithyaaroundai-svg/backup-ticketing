@@ -10,6 +10,7 @@ import '../providers/deals_provider.dart';
 import '../widgets/animated_create_deal_fab.dart';
 import '../widgets/create_deal_dialog.dart';
 import '../widgets/deal_register_recipients_tab.dart';
+import '../widgets/hourly_shift_log_tab.dart';
 import '../../services/deal_summary_service.dart';
 import '../../services/deal_follow_up_service.dart';
 import '../widgets/deal_follow_up_dialog.dart';
@@ -22,7 +23,7 @@ class DealsTrackerPage extends ConsumerStatefulWidget {
 }
 
 class _DealsTrackerPageState extends ConsumerState<DealsTrackerPage> {
-  int _selectedTabIndex = 0; // 0 = Deals Table, 1 = Deal Register Recipients
+  int _selectedTabIndex = 0; // 0 = Deals Table, 1 = Hourly Shift Log, 2 = Deal Register Recipients
 
   @override
   void initState() {
@@ -170,7 +171,7 @@ class _DealsTrackerPageState extends ConsumerState<DealsTrackerPage> {
                                   Expanded(
                                     child: _tabItem(
                                       index: 0,
-                                      label: 'Deals Tracker',
+                                      label: 'Deals',
                                       icon: LucideIcons.tableProperties,
                                       gc: gc,
                                       isMobile: true,
@@ -179,7 +180,16 @@ class _DealsTrackerPageState extends ConsumerState<DealsTrackerPage> {
                                   Expanded(
                                     child: _tabItem(
                                       index: 1,
-                                      label: 'Register & Summary',
+                                      label: 'Shift Log',
+                                      icon: LucideIcons.clock,
+                                      gc: gc,
+                                      isMobile: true,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _tabItem(
+                                      index: 2,
+                                      label: 'Summary',
                                       icon: LucideIcons.send,
                                       gc: gc,
                                       isMobile: true,
@@ -248,34 +258,48 @@ class _DealsTrackerPageState extends ConsumerState<DealsTrackerPage> {
                                 color: gc.onSurface,
                               ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 12),
 
                             // Segmented Tabs Control
-                            Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: gc.isGlass
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : gc.surfaceHeader,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: gc.border),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _tabItem(
-                                    index: 0,
-                                    label: 'Deals Tracker',
-                                    icon: LucideIcons.tableProperties,
-                                    gc: gc,
+                            Flexible(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: gc.isGlass
+                                          ? Colors.white.withValues(alpha: 0.08)
+                                          : gc.surfaceHeader,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: gc.border),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _tabItem(
+                                          index: 0,
+                                          label: 'Deals Tracker',
+                                          icon: LucideIcons.tableProperties,
+                                          gc: gc,
+                                        ),
+                                        _tabItem(
+                                          index: 1,
+                                          label: 'Hourly Shift Log',
+                                          icon: LucideIcons.clock,
+                                          gc: gc,
+                                        ),
+                                        _tabItem(
+                                          index: 2,
+                                          label: 'Deal Register & Summary',
+                                          icon: LucideIcons.send,
+                                          gc: gc,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  _tabItem(
-                                    index: 1,
-                                    label: 'Deal Register & Summary',
-                                    icon: LucideIcons.send,
-                                    gc: gc,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ],
@@ -315,6 +339,9 @@ class _DealsTrackerPageState extends ConsumerState<DealsTrackerPage> {
                       const FollowUpBanner(),
                       const DealsTable(),
                       const SizedBox(height: 80),
+                    ] else if (_selectedTabIndex == 1) ...[
+                      const HourlyShiftLogTab(),
+                      const SizedBox(height: 40),
                     ] else ...[
                       const DealRegisterRecipientsTab(),
                       const SizedBox(height: 40),
@@ -370,18 +397,29 @@ class _DealsTrackerPageState extends ConsumerState<DealsTrackerPage> {
               color: isSelected ? const Color(0xFF10B981) : gc.onSurfaceMuted,
             ),
             const SizedBox(width: 6),
-            Flexible(
-              child: Text(
+            if (isMobile)
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected ? gc.onSurface : gc.onSurfaceMuted,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )
+            else
+              Text(
                 label,
                 style: TextStyle(
-                  fontSize: isMobile ? 12 : 13,
+                  fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   color: isSelected ? gc.onSurface : gc.onSurfaceMuted,
                 ),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
           ],
         ),
       ),

@@ -24,6 +24,7 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
   late final TextEditingController _remarkController;
   late final TextEditingController _phoneController;
   late DateTime _selectedDate;
+  late TimeOfDay _selectedTime;
   DateTime? _selectedFollowUpDate;
   bool _isSubmitting = false;
 
@@ -40,6 +41,10 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
 
     if (deal != null) {
       _selectedDate = DateTime.tryParse(deal.date) ?? DateTime.now();
+      final effectiveDt = deal.effectiveLocalDateTime;
+      _selectedTime = effectiveDt != null
+          ? TimeOfDay.fromDateTime(effectiveDt)
+          : TimeOfDay.now();
       _selectedFollowUpDate = deal.followUpDate != null
           ? DateTime.tryParse(deal.followUpDate!)
           : null;
@@ -47,6 +52,7 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
       _selectedDate = widget.defaultDate != null
           ? (DateTime.tryParse(widget.defaultDate!) ?? DateTime.now())
           : DateTime.now();
+      _selectedTime = TimeOfDay.now();
       _selectedFollowUpDate = null;
     }
   }
@@ -71,6 +77,8 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
 
     final dateStr =
         '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
+    final timeStr =
+        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')}';
 
     String? followUpDateStr;
     if (_selectedFollowUpDate != null) {
@@ -87,6 +95,7 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
             name: name,
             companyName: _companyController.text.trim(),
             date: dateStr,
+            dealTime: timeStr,
             remark: _remarkController.text.trim(),
             phoneNumber: _phoneController.text.trim(),
             followUpDate: followUpDateStr,
@@ -96,6 +105,7 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
             name: name,
             companyName: _companyController.text.trim(),
             date: dateStr,
+            dealTime: timeStr,
             remark: _remarkController.text.trim(),
             phoneNumber: _phoneController.text.trim(),
             followUpDate: followUpDateStr,
@@ -165,46 +175,106 @@ class _CreateDealDialogState extends ConsumerState<CreateDealDialog> {
                 controller: _companyController,
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Date',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.slate700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _selectedDate,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
-                  );
-                  if (picked != null) {
-                    setState(() {
-                      _selectedDate = picked;
-                    });
-                  }
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.slate200),
-                    borderRadius: BorderRadius.circular(8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Date',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.slate700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: _selectedDate,
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(2100),
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                _selectedDate = picked;
+                              });
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.slate200),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(LucideIcons.calendarDays, size: 18, color: AppColors.slate500),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}',
+                                  style: const TextStyle(fontSize: 14, color: AppColors.slate900),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(LucideIcons.calendarDays, size: 18, color: AppColors.slate500),
-                      const SizedBox(width: 12),
-                      Text(
-                        '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}',
-                        style: const TextStyle(fontSize: 14, color: AppColors.slate900),
-                      ),
-                    ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Time',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.slate700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () async {
+                            final picked = await showTimePicker(
+                              context: context,
+                              initialTime: _selectedTime,
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                _selectedTime = picked;
+                              });
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.slate200),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(LucideIcons.clock, size: 18, color: AppColors.slate500),
+                                const SizedBox(width: 10),
+                                Text(
+                                  _selectedTime.format(context),
+                                  style: const TextStyle(fontSize: 14, color: AppColors.slate900),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
               const SizedBox(height: 16),
               AppTextField(

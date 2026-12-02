@@ -23,6 +23,7 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../developer_crm/presentation/dev_crm_provider_scope.dart';
 import '../../../developer_crm/presentation/pages/task_edit_screen.dart';
 import '../../../developer_crm/core/enums.dart';
+import '../../../deals/presentation/widgets/deal_register_viewer.dart';
 import '../providers/chat_provider.dart';
 import '../providers/custom_channel_provider.dart';
 import '../../domain/entities/chat_message.dart';
@@ -180,6 +181,7 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
   String? _replyingTo;
   String? _replyToName;
   String? _replyToContent;
+  int _dealRegisterTabIndex = 0; // 0 = Messages, 1 = By Agents, 2 = By Time
 
   // File attachment state
   List<PlatformFile> _selectedFiles = [];
@@ -1431,12 +1433,27 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
 
     final isMobileLayout = MediaQuery.of(context).size.width < 700 || 
         (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS));
+    final isDealRegisterChannel = channel != null &&
+        channel.name.toLowerCase().contains('deal') &&
+        channel.name.toLowerCase().contains('register');
+    final useFullScreen = isDealRegisterChannel;
 
-    return MainLayout(
-      currentPath: '/c/${widget.channelId}',
-      child: Scaffold(
+    final pageScaffold = Scaffold(
         backgroundColor: context.isDarkMode ? context.adaptiveBackground : const Color(0xFFF8FAFC),
         appBar: AppBar(
+          leading: useFullScreen
+              ? IconButton(
+                  tooltip: 'Back',
+                  icon: Icon(LucideIcons.arrowLeft, size: 18, color: context.adaptiveSlate900),
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/chat');
+                    }
+                  },
+                )
+              : null,
           title: InkWell(
             onTap: channel != null ? () => _showChannelDetailsDialog(channel!, messagesAsync.value) : null,
             borderRadius: BorderRadius.circular(8),
@@ -1486,7 +1503,7 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
           backgroundColor: context.isDarkMode ? context.adaptiveCard : Colors.white,
           elevation: 0,
           actions: [
-            if (channel != null) ...[
+            if (channel != null && !isDealRegisterChannel) ...[
               if (channel!.name.toLowerCase().contains('software') || 
                   channel!.name.toLowerCase().contains('development') ||
                   channel!.name.toLowerCase().contains('dev')) ...[
@@ -1702,6 +1719,9 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
               (channel.name.toLowerCase().contains('software') || 
                channel.name.toLowerCase().contains('development') || 
                channel.name.toLowerCase().contains('dev'));
+          final isDealRegisterChannel = channel != null &&
+              channel.name.toLowerCase().contains('deal') &&
+              channel.name.toLowerCase().contains('register');
                
           final chatContent = Stack(
             children: [
@@ -2253,8 +2273,122 @@ class _CustomChannelChatPageState extends ConsumerState<CustomChannelChatPage> {
       );
     }
     
+    if (isDealRegisterChannel) {
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: context.isDarkMode ? context.adaptiveCard : Colors.white,
+              border: Border(
+                bottom: BorderSide(
+                  color: context.isDarkMode
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : AppColors.slate200,
+                ),
+              ),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: context.isDarkMode
+                      ? Colors.white.withValues(alpha: 0.07)
+                      : AppColors.slate100,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: context.isDarkMode
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : AppColors.slate200,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildDealRegisterTab(
+                      index: 0,
+                      icon: LucideIcons.messagesSquare,
+                      label: 'Messages',
+                    ),
+                    _buildDealRegisterTab(
+                      index: 1,
+                      icon: LucideIcons.users,
+                      label: 'By Agents',
+                    ),
+                    _buildDealRegisterTab(
+                      index: 2,
+                      icon: LucideIcons.clock,
+                      label: 'By Time',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _dealRegisterTabIndex == 0
+                ? chatContent
+                : _dealRegisterTabIndex == 1
+                    ? const DealRegisterViewer(mode: DealRegisterViewMode.byAgents)
+                    : const DealRegisterViewer(mode: DealRegisterViewMode.byTime),
+          ),
+        ],
+      );
+    }
+
     return chatContent;
   })(),
+      );
+
+    if (useFullScreen) {
+      return pageScaffold;
+    }
+
+    return MainLayout(
+      currentPath: '/c/${widget.channelId}',
+      child: pageScaffold,
+    );
+  }
+
+  Widget _buildDealRegisterTab({
+    required int index,
+    required IconData icon,
+    required String label,
+  }) {
+    final isSelected = _dealRegisterTabIndex == index;
+    return InkWell(
+      borderRadius: BorderRadius.circular(7),
+      onTap: () => setState(() => _dealRegisterTabIndex = index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.primary
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : context.adaptiveSlate600,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                color: isSelected ? Colors.white : context.adaptiveSlate700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

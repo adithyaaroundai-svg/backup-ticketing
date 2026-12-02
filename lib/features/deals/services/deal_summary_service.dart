@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../presentation/providers/deals_provider.dart';
+import 'deal_hourly_log_service.dart';
 
 const String kDealRegisterChannelName = 'deal-register';
 
@@ -223,11 +224,12 @@ class DealSummaryService {
     }
   }
 
-  /// Formats the deals into a clean structured summary (without asterisks)
+  /// Formats the deals + hourly shift log into a clean structured summary (without asterisks)
   static String formatSummaryMarkdown({
     required String senderName,
     required String senderRole,
     required List<Deal> deals,
+    Map<String, String>? hourlyLogs,
   }) {
     final now = DateTime.now();
     final dateDisplay = DateFormat('dd MMM yyyy').format(now);
@@ -238,9 +240,22 @@ class DealSummaryService {
     buffer.writeln('📦 Deals Logged Today: ${deals.length}');
     buffer.writeln('');
 
+    if (hourlyLogs != null && hourlyLogs.isNotEmpty) {
+      final loggedSlots = kOfficeShiftSlots
+          .where((s) => (hourlyLogs[s.id] ?? '').trim().isNotEmpty)
+          .toList();
+      if (loggedSlots.isNotEmpty) {
+        buffer.writeln('🕒 Hourly Shift Log:');
+        for (final slot in loggedSlots) {
+          buffer.writeln('   • ${slot.label}: ${hourlyLogs[slot.id]!.trim()}');
+        }
+        buffer.writeln('');
+      }
+    }
+
     if (deals.isEmpty) {
       buffer.writeln('No new deals were logged today.');
-      return buffer.toString();
+      return buffer.toString().trim();
     }
 
     for (int i = 0; i < deals.length; i++) {
@@ -285,9 +300,11 @@ class DealSummaryService {
       return 'Could not find or create deal-register channel';
     }
 
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
     final deals = await getSenderTodayDeals(currentAgent.id);
-    if (deals.isEmpty && isManual) {
-      return 'No deals found for today to summarize.';
+    final hourlyLogs = await DealHourlyLogService.loadLogs(currentAgent.id, todayStr);
+    if (deals.isEmpty && hourlyLogs.isEmpty && isManual) {
+      return 'No deals or hourly shift logs found for today to summarize.';
     }
 
     final recipientIds = recipientIdsOverride ?? await getSelectedRecipientIds(currentAgent.id);
@@ -299,6 +316,7 @@ class DealSummaryService {
       senderName: currentAgent.fullName,
       senderRole: currentAgent.role,
       deals: deals,
+      hourlyLogs: hourlyLogs,
     );
 
     final client = Supabase.instance.client;
@@ -352,8 +370,9 @@ class DealSummaryService {
       if (currentAgent == null) return;
 
       final now = DateTime.now();
-      // 5:00 PM or later (17:00 to 23:59)
-      if (now.hour < 17) return;
+      // 5:30 PM or later (17:30 to 23:59)
+      final isAfter530Pm = now.hour > 17 || (now.hour == 17 && now.minute >= 30);
+      if (!isAfter530Pm) return;
 
       final todayStr = DateFormat('yyyy-MM-dd').format(now);
       final batchPrefsKey = 'deal_summary_batch_pushed_$todayStr';
@@ -404,7 +423,6 @@ class DealSummaryService {
         .order('created_at', ascending: true);
 
     final allDeals = (dealsRaw as List).map((j) => Deal.fromJson(j)).toList();
-    if (allDeals.isEmpty) return;
 
     // Group deals by createdBy
     final Map<String, List<Deal>> dealsByAgent = {};
@@ -413,13 +431,40 @@ class DealSummaryService {
       if (uid.isEmpty) continue;
       dealsByAgent.putIfAbsent(uid, () => []).add(d);
     }
-    if (dealsByAgent.isEmpty) return;
+
+    // Load all hourly shift logs for today
+    final Map<String, Map<String, String>> hourlyLogsByAgent = {};
+    try {
+      final logsRaw = await client
+          .from('app_settings')
+          .select('setting_key, setting_value')
+          .like('setting_key', 'deal_hourly_log_%_$todayStr');
+      final prefix = 'deal_hourly_log_';
+      final suffix = '_$todayStr';
+      for (final row in (logsRaw as List)) {
+        final key = row['setting_key']?.toString() ?? '';
+        if (!key.startsWith(prefix) || !key.endsWith(suffix)) continue;
+        final uid = key.substring(prefix.length, key.length - suffix.length);
+        final val = row['setting_value'];
+        if (val is Map) {
+          final slotMap = <String, String>{};
+          for (final entry in val.entries) {
+            final note = entry.value?.toString().trim() ?? '';
+            if (note.isNotEmpty) slotMap[entry.key.toString()] = note;
+          }
+          if (slotMap.isNotEmpty) hourlyLogsByAgent[uid] = slotMap;
+        }
+      }
+    } catch (_) {}
+
+    final allActiveAgentIds = {...dealsByAgent.keys, ...hourlyLogsByAgent.keys}.toList();
+    if (allActiveAgentIds.isEmpty) return;
 
     // Fetch agent metadata
     final agentsRaw = await client
         .from('agents')
         .select('id, full_name, role, avatar_url')
-        .inFilter('id', dealsByAgent.keys.toList());
+        .inFilter('id', allActiveAgentIds);
     final Map<String, Map<String, dynamic>> agentById = {
       for (final a in (agentsRaw as List)) a['id'].toString(): Map<String, dynamic>.from(a),
     };
@@ -438,10 +483,13 @@ class DealSummaryService {
     final channelMemberIds = await getDealRegisterMemberIds();
     final nowUtc = DateTime.now().toUtc().toIso8601String();
 
-    for (final entry in dealsByAgent.entries) {
-      final agentId = entry.key;
-      final agentDeals = entry.value;
-      if (agentDeals.isEmpty || alreadyPostedSenders.contains(agentId)) continue;
+    for (final agentId in allActiveAgentIds) {
+      final agentDeals = dealsByAgent[agentId] ?? const <Deal>[];
+      final agentHourlyLogs = hourlyLogsByAgent[agentId] ?? const <String, String>{};
+      if ((agentDeals.isEmpty && agentHourlyLogs.isEmpty) ||
+          alreadyPostedSenders.contains(agentId)) {
+        continue;
+      }
 
       final agentInfo = agentById[agentId];
       if (agentInfo == null) continue;
@@ -475,6 +523,7 @@ class DealSummaryService {
         senderName: fullName,
         senderRole: role.isEmpty ? 'Agent' : role,
         deals: agentDeals,
+        hourlyLogs: agentHourlyLogs,
       );
 
       for (final recipientId in recipients) {

@@ -86,10 +86,15 @@ class _DealsTableState extends ConsumerState<DealsTable> {
             ? dateKey.trim()
             : DateTime.now().toIso8601String().substring(0, 10));
 
+    final now = DateTime.now();
+    final dealTimeStr =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
     final error = await ref.read(dealControllerProvider.notifier).addDeal(
           name: name,
           companyName: _companyController.text.trim(),
           date: targetDate,
+          dealTime: dealTimeStr,
           remark: _remarkController.text.trim(),
           phoneNumber: _phoneController.text.trim(),
           followUpDate: (_selectedFollowUpDate != null &&
