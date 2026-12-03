@@ -2293,33 +2293,57 @@ class _ChatBubble extends ConsumerWidget {
         status == 'BillProcessed';
   }
 
-  Color _statusBorderColor(String? status, {bool isClaimed = false}) {
-    // If ticket is resolved/completed, show green border regardless of claim status
+  static const _orangeStatusColor = Color(0xFFEA580C);
+  static const _purpleStatusColor = Color(0xFF7C3AED);
 
-    if (_isResolvedStatus(status)) {
-      return AppColors.success; // Green for resolved/completed tickets
-    }
-
-    // If ticket is claimed, show yellow border
-
-    if (isClaimed) {
-      return AppColors.warning; // Yellow for claimed tickets
-    }
-
-    // For unclaimed tickets, show red border
-
+  ({String label, Color color}) _getClaimedBadgeMeta(
+    BuildContext context,
+    String? status,
+  ) {
     switch (status) {
-      case 'New':
-      case 'Open':
-      case 'InProgress':
-      case 'OnHold':
-      case 'WaitingForCustomer':
-      case 'Reopened':
-      case null:
-        return AppColors.error; // Red for tickets with no status (unclaimed)
-
+      case 'Paused':
+        return (label: 'Paused', color: _orangeStatusColor);
+      case 'CallBack':
+      case 'Call Back':
+        return (label: 'Call Back', color: _orangeStatusColor);
+      case 'WontPay':
+      case "Won't Pay":
+        return (label: "Won't Pay", color: _orangeStatusColor);
+      case 'CallNotAttended':
+      case 'Call Not Attended':
+        return (label: 'Call Not Attended', color: _orangeStatusColor);
+      case 'BillProcessed':
+      case 'BillRaised':
+        return (label: 'Billed', color: _purpleStatusColor);
+      case 'Resolved':
+      case 'Closed':
+        return (label: 'Resolved', color: AppColors.success);
       default:
-        return AppColors.error; // Red for unknown status (unclaimed)
+        return (label: 'Claimed', color: context.adaptiveSlate500);
+    }
+  }
+
+  Color _statusBorderColor(String? status, {bool isClaimed = false}) {
+    switch (status) {
+      case 'Paused':
+      case 'CallBack':
+      case 'Call Back':
+      case 'WontPay':
+      case "Won't Pay":
+      case 'CallNotAttended':
+      case 'Call Not Attended':
+        return _orangeStatusColor;
+      case 'BillProcessed':
+      case 'BillRaised':
+        return _purpleStatusColor;
+      case 'Resolved':
+      case 'Closed':
+        return AppColors.success;
+      default:
+        if (isClaimed) {
+          return AppColors.warning;
+        }
+        return AppColors.error;
     }
   }
 
@@ -2345,12 +2369,20 @@ class _ChatBubble extends ConsumerWidget {
         case 'OnHold':
         case 'WaitingForCustomer':
           return Colors.orange.shade300;
+        case 'Paused':
+        case 'CallBack':
+        case 'Call Back':
+        case 'WontPay':
+        case "Won't Pay":
+        case 'CallNotAttended':
+        case 'Call Not Attended':
+          return const Color(0xFFFB923C);
         case 'BillRaised':
-          return Colors.red.shade200;
+        case 'BillProcessed':
+          return const Color(0xFFA78BFA);
         case 'Resolved':
         case 'Closed':
         case 'Reopened':
-        case 'BillProcessed':
           return Colors.green.shade300;
         default:
           return Colors.grey.shade400;
@@ -2370,11 +2402,22 @@ class _ChatBubble extends ConsumerWidget {
       case 'WaitingForCustomer':
         return AppColors.warning;
 
+      case 'Paused':
+      case 'CallBack':
+      case 'Call Back':
+      case 'WontPay':
+      case "Won't Pay":
+      case 'CallNotAttended':
+      case 'Call Not Attended':
+        return _orangeStatusColor;
+
+      case 'BillRaised':
+      case 'BillProcessed':
+        return _purpleStatusColor;
+
       case 'Resolved':
       case 'Closed':
       case 'Reopened':
-      case 'BillRaised':
-      case 'BillProcessed':
         return AppColors.success;
 
       default:
@@ -2407,10 +2450,22 @@ class _ChatBubble extends ConsumerWidget {
     if (status == null) return 'In Progress';
 
     switch (status) {
-      case 'Resolved':
-      case 'Closed':
+      case 'Paused':
+        return 'Paused';
+      case 'CallBack':
+      case 'Call Back':
+        return 'Call Back';
+      case 'WontPay':
+      case "Won't Pay":
+        return "Won't Pay";
+      case 'CallNotAttended':
+      case 'Call Not Attended':
+        return 'Call Not Attended';
       case 'BillRaised':
       case 'BillProcessed':
+        return 'Billed';
+      case 'Resolved':
+      case 'Closed':
         return 'Resolved';
       case 'New':
       case 'Open':
@@ -3214,35 +3269,39 @@ class _ChatBubble extends ConsumerWidget {
 
                           // Claim button logic - check claimed status first
                           if (isClaimed)
-                            Container(
-                              margin: EdgeInsets.only(left: 8),
-                              child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _isResolvedStatus(ticket.status)
-                                      ? AppColors.success
-                                      : context.adaptiveSlate500,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  _isResolvedStatus(ticket.status)
-                                      ? 'Resolved'
-                                      : 'Claimed',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                            Builder(
+                              builder: (context) {
+                                final badge = _getClaimedBadgeMeta(
+                                  context,
+                                  ticket?.status,
+                                );
+                                return Container(
+                                  margin: EdgeInsets.only(left: 8),
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badge.color,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      badge.label,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
+                                );
+                              },
                             )
                           else if (canClaim &&
                               message.content.contains('Company:') &&
                               message.content.contains('Issue:') &&
-                              ticket?.status != 'Resolved')
+                              !_isResolvedStatus(ticket?.status))
                             Container(
                               margin: EdgeInsets.only(left: 8),
                               child: breathingAnimation != null
