@@ -640,6 +640,9 @@ class _TopNav extends ConsumerWidget {
     final alertCount = overdueCount + staleCount;
 
     final isMarketingAI = currentUser?.isMarketingAI == true;
+    final isAdarsh =
+        (currentUser?.fullName.toLowerCase().contains('adarsh') == true) ||
+        (currentUser?.username.toLowerCase().contains('adarsh') == true);
 
     // Main navigation items (left side)
     final isSalesChannel = currentPath.startsWith('/sales-channel');
@@ -677,7 +680,9 @@ class _TopNav extends ConsumerWidget {
           badgeCount: unreadCount,
         ),
 
-        if (!isRestrictedAgent && currentUser?.isSoftwareDeveloper != true)
+        if (!isRestrictedAgent &&
+            currentUser?.isSoftwareDeveloper != true &&
+            !(isAdarsh && (showBillsAsDashboard || showClaimTicketsLabel)))
           _TopNavItem(
             label: showBillsAsDashboard
                 ? 'Bills'
@@ -710,6 +715,7 @@ class _TopNav extends ConsumerWidget {
                         currentPath.startsWith('/ticket'))),
           ),
         if (!isRestrictedAgent &&
+            !isAdarsh &&
             currentUser?.isAccountant != true &&
             currentUser?.isSupport != true &&
             currentUser?.isHR != true &&
@@ -791,6 +797,7 @@ class _TopNav extends ConsumerWidget {
             isActive: currentPath.startsWith('/amc-reminder'),
           ),
         if (!isRestrictedAgent &&
+            !isAdarsh &&
             currentUser?.isSoftwareDeveloper != true &&
             (canViewBills || currentUser?.isProjectCoordinator == true) &&
             !showBillsAsDashboard)
@@ -939,7 +946,8 @@ class _TopNav extends ConsumerWidget {
               currentPath.startsWith('/bills') ||
               currentPath.startsWith('/revenue'),
           items: [
-            if (currentUser?.isSoftwareDeveloper != true &&
+            if (!isAdarsh &&
+                currentUser?.isSoftwareDeveloper != true &&
                 canViewBills &&
                 !showBillsAsDashboard)
               _DropdownItem(
