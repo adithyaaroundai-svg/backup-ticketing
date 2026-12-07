@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import '../domain/entities/custom_chat_media.dart';
 import 'chat_media_zip.dart';
 
-/// Drop sticker/GIF files (or a .zip pack) into these folders, then hot-restart / rebuild.
+/// Drop sticker/GIF files into these folders, then hot-restart / rebuild.
+/// Prefer individual image files for smooth scrolling. ZIP packs still work,
+/// but loose assets are listed first and render much faster.
 class BundledChatMedia {
   static const stickersFolder = 'assets/chat_stickers/';
   static const gifsFolder = 'assets/chat_gifs/';
@@ -31,33 +33,15 @@ class BundledChatMedia {
 
     final items = <BundledChatMediaItem>[];
     final seenNames = <String>{};
+    final zipPaths = <String>[];
 
+    // Prefer individual image assets — these paint smoothly with Image.asset.
     for (final path in paths) {
       final name = path.split('/').last;
       final lower = name.toLowerCase();
       if (name.startsWith('.')) continue;
-
       if (lower.endsWith('.zip')) {
-        try {
-          final archive = await _loadArchive(path);
-          if (archive == null) continue;
-          for (final entry in ChatMediaZip.index(archive)) {
-            final key = entry.name.toLowerCase();
-            if (!seenNames.add(key)) continue;
-            items.add(
-              BundledChatMediaItem(
-                name: entry.name,
-                kind: kind,
-                extension: entry.extension,
-                zipAssetPath: path,
-                zipEntryPath: entry.entryPath,
-                sourceLabel: name,
-              ),
-            );
-          }
-        } catch (_) {
-          // Skip unreadable zip assets.
-        }
+        zipPaths.add(path);
         continue;
       }
 
@@ -72,6 +56,33 @@ class BundledChatMedia {
           extension: ext,
         ),
       );
+    }
+
+    // Only unpack ZIP packs when there are no (or few) loose sticker files.
+    if (items.length < 8) {
+      for (final path in zipPaths) {
+        try {
+          final archive = await _loadArchive(path);
+          if (archive == null) continue;
+          final zipName = path.split('/').last;
+          for (final entry in ChatMediaZip.index(archive)) {
+            final key = entry.name.toLowerCase();
+            if (!seenNames.add(key)) continue;
+            items.add(
+              BundledChatMediaItem(
+                name: entry.name,
+                kind: kind,
+                extension: entry.extension,
+                zipAssetPath: path,
+                zipEntryPath: entry.entryPath,
+                sourceLabel: zipName,
+              ),
+            );
+          }
+        } catch (_) {
+          // Skip unreadable zip assets.
+        }
+      }
     }
 
     return items;

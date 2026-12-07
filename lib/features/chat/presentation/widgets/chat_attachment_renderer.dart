@@ -350,13 +350,15 @@ class ChatAttachmentRenderer extends ConsumerWidget {
         final allowGapless = !isSticker && !isGif;
         final imageKey = ValueKey('attach_${message.id}_${message.fileUrl}');
         Widget imageWidget;
+        // Decode stickers smaller for faster paint; full quality still available on tap.
+        final decodeWidth = isSticker ? 280 : (isGif ? null : 600);
         if (cachedBytes != null) {
           imageWidget = Image.memory(
             cachedBytes,
             key: imageKey,
             width: mediaWidth,
             fit: fit,
-            cacheWidth: isGif || isSticker ? null : 600,
+            cacheWidth: decodeWidth,
             gaplessPlayback: allowGapless,
           );
         } else if (!kIsWeb && message.fileUrl != null && !message.fileUrl!.startsWith('http') && !message.fileUrl!.startsWith('temp://') && File(message.fileUrl!).existsSync()) {
@@ -365,7 +367,7 @@ class ChatAttachmentRenderer extends ConsumerWidget {
             key: imageKey,
             width: mediaWidth,
             fit: fit,
-            cacheWidth: isGif || isSticker ? null : 600,
+            cacheWidth: decodeWidth,
             gaplessPlayback: allowGapless,
           );
         } else if (message.fileUrl!.startsWith('http')) {
@@ -374,7 +376,7 @@ class ChatAttachmentRenderer extends ConsumerWidget {
             key: imageKey,
             width: mediaWidth,
             fit: fit,
-            cacheWidth: isGif || isSticker ? null : 600,
+            cacheWidth: decodeWidth,
             gaplessPlayback: allowGapless,
             loadingBuilder: (_, child, progress) => progress == null
                 ? child

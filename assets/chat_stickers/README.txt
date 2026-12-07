@@ -1,8 +1,7 @@
-Put sticker images here (.png, .webp, .gif, .jpg)
-OR drop a .zip pack of stickers in this folder.
+Put individual sticker images here (.png, .webp, .gif, .jpg).
 
-Then fully restart the app (flutter run again).
+For best performance, use separate image files (not a ZIP) in this folder.
+ZIP packs can be kept in assets/chat_sticker_packs/ and imported via
+"Add sticker/ZIP" in the app, or extracted into this folder.
 
-They appear under Stickers → Project pack.
-
-You can also upload a ZIP from the chat GIF picker (Add sticker/ZIP).
+After adding files, fully restart the app (flutter run again).

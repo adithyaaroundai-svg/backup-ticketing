@@ -39,7 +39,7 @@ String formatChatFileSize(int bytes) {
 /// Enables 0ms instantaneous display for the sender and fast local lookup.
 class ChatImageMemoryCache {
   static final Map<String, Uint8List> _cache = {};
-  static const int _maxEntries = 60;
+  static const int _maxEntries = 160;
 
   static void put(String url, Uint8List bytes) {
     if (url.isEmpty || bytes.isEmpty) return;

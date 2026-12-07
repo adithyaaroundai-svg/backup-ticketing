@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/bundled_chat_media.dart';
 import '../../data/chat_media_zip.dart';
 import '../../data/repositories/custom_chat_media_repository.dart';
 import '../../domain/entities/custom_chat_media.dart';
@@ -148,6 +149,69 @@ class CustomChatMediaController extends Notifier<CustomChatMediaLibrary> {
       return (uploaded: uploaded, skipped: skipped, error: null);
     } catch (e) {
       return (uploaded: 0, skipped: 0, error: e.toString());
+    }
+  }
+
+  bool _bundledSyncRunning = false;
+
+  /// Background-upload project pack stickers/GIFs so later opens use fast CDN URLs.
+  Future<void> syncBundledPack({
+    required List<BundledChatMediaItem> items,
+    String? createdBy,
+    String? createdByName,
+  }) async {
+    if (_bundledSyncRunning || items.isEmpty) return;
+    _bundledSyncRunning = true;
+    try {
+      final kind = items.first.kind;
+      final existingNames = {
+        for (final item in kind == CustomChatMediaKind.sticker ? state.stickers : state.gifs)
+          item.name.toLowerCase(),
+      };
+
+      final missing = items
+          .where((item) => !existingNames.contains(item.name.toLowerCase()))
+          .toList();
+      if (missing.isEmpty) return;
+
+      const batchSize = 3;
+      for (var i = 0; i < missing.length; i += batchSize) {
+        final chunk = missing.sublist(
+          i,
+          i + batchSize > missing.length ? missing.length : i + batchSize,
+        );
+        final results = await Future.wait(chunk.map((item) async {
+          try {
+            final bytes = await item.loadBytes();
+            return await _repo.upload(
+              kind: item.kind,
+              name: item.name,
+              bytes: bytes,
+              extension: item.extension,
+              createdBy: createdBy,
+              createdByName: createdByName,
+            );
+          } catch (e) {
+            debugPrint('bundled sticker sync skip ${item.name}: $e');
+            return null;
+          }
+        }));
+        final batchAdded = results.whereType<CustomChatMedia>().toList();
+        if (batchAdded.isEmpty) continue;
+        if (kind == CustomChatMediaKind.sticker) {
+          state = state.copyWith(
+            stickers: [...batchAdded, ...state.stickers],
+            error: null,
+          );
+        } else {
+          state = state.copyWith(
+            gifs: [...batchAdded, ...state.gifs],
+            error: null,
+          );
+        }
+      }
+    } finally {
+      _bundledSyncRunning = false;
     }
   }
 

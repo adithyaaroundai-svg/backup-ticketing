@@ -83,10 +83,35 @@ class _ChatMediaPickerDialogState extends ConsumerState<_ChatMediaPickerDialog> 
         _bundledGifs = gifs;
         _bundledLoading = false;
       });
+      _warmAndSyncPack(stickers);
     } catch (_) {
       if (!mounted) return;
       setState(() => _bundledLoading = false);
     }
+  }
+
+  void _warmAndSyncPack(List<BundledChatMediaItem> stickers) {
+    final agent = ref.read(authProvider);
+
+    // Precache first screens of asset stickers for smooth scrolling.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      for (final item in stickers.take(40)) {
+        final path = item.assetPath;
+        if (path == null) continue;
+        try {
+          await precacheImage(AssetImage(path), context);
+        } catch (_) {}
+        if (!mounted) return;
+      }
+    });
+
+    // Upload missing pack stickers in background so chat sends stay fast.
+    ref.read(customChatMediaProvider.notifier).syncBundledPack(
+          items: stickers,
+          createdBy: agent?.id,
+          createdByName: agent?.fullName,
+        );
   }
 
   @override
@@ -450,6 +475,9 @@ class _ChatMediaPickerDialogState extends ConsumerState<_ChatMediaPickerDialog> 
         _tab == ChatMediaPickerTab.stickers ? _bundledStickers : _bundledGifs;
     final items = _tab == ChatMediaPickerTab.stickers ? library.stickers : library.gifs;
     final isStickerTab = _tab == ChatMediaPickerTab.stickers;
+    final libraryByName = <String, CustomChatMedia>{
+      for (final item in items) item.name.toLowerCase(): item,
+    };
 
     if (_bundledLoading && bundled.isEmpty && items.isEmpty) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
@@ -524,10 +552,19 @@ class _ChatMediaPickerDialogState extends ConsumerState<_ChatMediaPickerDialog> 
               delegate: SliverChildBuilderDelegate(
                 (context, i) {
                   final item = bundled[i];
+                  final synced = libraryByName[item.name.toLowerCase()];
+                  final syncedUrl = synced?.thumbUrl ?? synced?.url;
                   return _MediaTile(
-                    bundled: item,
+                    url: syncedUrl,
+                    bundled: syncedUrl == null ? item : null,
                     fit: isStickerTab ? BoxFit.contain : BoxFit.cover,
-                    onTap: () => _pickBundled(item),
+                    onTap: () {
+                      if (synced != null) {
+                        _pickCustom(synced);
+                        return;
+                      }
+                      _pickBundled(item);
+                    },
                   );
                 },
                 childCount: bundled.length,
@@ -644,43 +681,66 @@ class _MediaTile extends StatelessWidget {
   final VoidCallback? onLongPress;
   final BoxFit fit;
 
-  static const _thumbCacheWidth = 160;
+  static const _thumbCacheWidth = 128;
 
   @override
   Widget build(BuildContext context) {
     final Widget image;
-    if (bundled != null) {
-      image = _LazyBundledThumb(item: bundled!, fit: fit);
+    final bundledAsset = bundled?.assetPath;
+    // Loose asset stickers (and CDN URLs) paint immediately — no zip inflate.
+    if (url != null && url!.isNotEmpty) {
+      image = Image.network(
+        url!,
+        fit: fit,
+        cacheWidth: _thumbCacheWidth,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: false,
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: AppColors.slate400),
+        ),
+      );
+    } else if (bundledAsset != null) {
+      image = Image.asset(
+        bundledAsset,
+        fit: fit,
+        cacheWidth: _thumbCacheWidth,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: false,
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: AppColors.slate400),
+        ),
+      );
     } else if (assetPath != null) {
       image = Image.asset(
         assetPath!,
         fit: fit,
         cacheWidth: _thumbCacheWidth,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: false,
         errorBuilder: (_, __, ___) => const Center(
           child: Icon(Icons.broken_image_outlined, color: AppColors.slate400),
         ),
       );
+    } else if (bundled != null) {
+      image = _LazyBundledThumb(item: bundled!, fit: fit);
     } else {
-      image = Image.network(
-        url!,
-        fit: fit,
-        cacheWidth: _thumbCacheWidth,
-        errorBuilder: (_, __, ___) => const Center(
-          child: Icon(Icons.broken_image_outlined, color: AppColors.slate400),
-        ),
+      image = const Center(
+        child: Icon(Icons.broken_image_outlined, color: AppColors.slate400),
       );
     }
 
-    return Material(
-      color: AppColors.slate50,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
+    return RepaintBoundary(
+      child: Material(
+        color: AppColors.slate50,
         borderRadius: BorderRadius.circular(10),
-        child: ClipRRect(
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(10),
-          child: image,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: image,
+          ),
         ),
       ),
     );
@@ -786,6 +846,12 @@ class _ChatMediaInlinePanelState extends ConsumerState<ChatMediaInlinePanel> {
         _bundledGifs = gifs;
         _bundledLoading = false;
       });
+      final agent = ref.read(authProvider);
+      ref.read(customChatMediaProvider.notifier).syncBundledPack(
+            items: stickers,
+            createdBy: agent?.id,
+            createdByName: agent?.fullName,
+          );
     } catch (_) {
       if (!mounted) return;
       setState(() => _bundledLoading = false);
@@ -1052,6 +1118,9 @@ class _ChatMediaInlinePanelState extends ConsumerState<ChatMediaInlinePanel> {
         _tab == ChatMediaPickerTab.stickers ? _bundledStickers : _bundledGifs;
     final items = _tab == ChatMediaPickerTab.stickers ? library.stickers : library.gifs;
     final isStickerTab = _tab == ChatMediaPickerTab.stickers;
+    final libraryByName = <String, CustomChatMedia>{
+      for (final item in items) item.name.toLowerCase(): item,
+    };
 
     if (_bundledLoading && bundled.isEmpty && items.isEmpty) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
@@ -1092,10 +1161,28 @@ class _ChatMediaInlinePanelState extends ConsumerState<ChatMediaInlinePanel> {
               delegate: SliverChildBuilderDelegate(
                 (context, i) {
                   final item = bundled[i];
+                  final synced = libraryByName[item.name.toLowerCase()];
+                  final syncedUrl = synced?.thumbUrl ?? synced?.url;
                   return _MediaTile(
-                    bundled: item,
+                    url: syncedUrl,
+                    bundled: syncedUrl == null ? item : null,
                     fit: isStickerTab ? BoxFit.contain : BoxFit.cover,
-                    onTap: () => _pickBundled(item),
+                    onTap: () {
+                      if (synced != null) {
+                        widget.onPicked(
+                          ChatMediaPickResult(
+                            url: synced.url,
+                            fileName: synced.name,
+                            fileType: synced.kind == CustomChatMediaKind.sticker
+                                ? 'sticker'
+                                : 'gif',
+                            isSticker: synced.kind == CustomChatMediaKind.sticker,
+                          ),
+                        );
+                        return;
+                      }
+                      _pickBundled(item);
+                    },
                   );
                 },
                 childCount: bundled.length,
