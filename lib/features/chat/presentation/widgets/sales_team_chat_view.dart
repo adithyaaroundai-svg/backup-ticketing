@@ -21,6 +21,7 @@ import '../../domain/entities/chat_message.dart';
 import 'markdown_text_editing_controller.dart';
 import 'chat_voice_recorder.dart';
 import 'chat_attachment_renderer.dart';
+import 'chat_media_picker.dart';
 import '../../../../core/utils/storage_utils.dart';
 import '../../../../core/services/google_drive/google_drive_chat_service.dart';
 import '../../../sales/presentation/providers/lead_provider.dart';
@@ -240,6 +241,12 @@ class _SalesTeamChatViewState extends ConsumerState<SalesTeamChatView> {
   }
 
   Future<void> _sendGif(String gifUrl) async {
+    await _sendChatMedia(
+      ChatMediaPickResult(url: gifUrl, fileName: 'gif', fileType: 'gif'),
+    );
+  }
+
+  Future<void> _sendChatMedia(ChatMediaPickResult picked) async {
     final currentUser = ref.read(authProvider);
     if (currentUser == null) return;
     setState(() => _showGifPicker = false);
@@ -249,9 +256,9 @@ class _SalesTeamChatViewState extends ConsumerState<SalesTeamChatView> {
       senderName: currentUser.fullName.isNotEmpty ? currentUser.fullName : currentUser.username,
       senderRole: currentUser.role,
       content: '',
-      fileUrl: gifUrl,
-      fileName: 'gif',
-      fileType: 'gif',
+      fileUrl: picked.url,
+      fileName: picked.fileName,
+      fileType: picked.fileType,
       channel: _channelId,
     );
     _scrollToBottom();
@@ -853,63 +860,10 @@ class _SalesTeamChatViewState extends ConsumerState<SalesTeamChatView> {
                   )).toList(),
                 ),
               ),
-            // GIF picker panel
+            // GIF / sticker picker panel
             if (_showGifPicker)
-              Container(
-                height: 260,
-                color: context.isDarkMode ? context.adaptiveCard : Colors.white,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: TextField(
-                        controller: _gifSearchCtrl,
-                        decoration: InputDecoration(
-                          hintText: 'Search GIFs...',
-                          filled: true,
-                          fillColor: context.isDarkMode ? context.adaptiveBackground : Colors.grey.shade100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(20),
-                            borderSide: BorderSide.none,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.search, size: 18),
-                            onPressed: () => _searchGifs(_gifSearchCtrl.text),
-                          ),
-                        ),
-                        onSubmitted: _searchGifs,
-                      ),
-                    ),
-                    Expanded(
-                      child: _gifLoading
-                          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                          : _gifResults.isEmpty
-                              ? const Center(child: Text('Search for GIFs above', style: TextStyle(color: AppColors.slate400)))
-                              : GridView.builder(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 3,
-                                    crossAxisSpacing: 4,
-                                    mainAxisSpacing: 4,
-                                    childAspectRatio: 1.5,
-                                  ),
-                                  itemCount: _gifResults.length,
-                                  itemBuilder: (_, i) => GestureDetector(
-                                    onTap: () => _sendGif(_gifResults[i]['url']!),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: Image.network(
-                                        _gifResults[i]['preview']!,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => Container(color: Colors.grey.shade200),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                    ),
-                  ],
-                ),
+              ChatMediaInlinePanel(
+                onPicked: (picked) => _sendChatMedia(picked),
               ),
             // Mentions List
             if (_showMentions) _buildMentionsList(),
@@ -1092,10 +1046,7 @@ class _SalesTeamChatViewState extends ConsumerState<SalesTeamChatView> {
                                           InkWell(
                                             onTap: () => setState(() {
                                               _showGifPicker = !_showGifPicker;
-                                              if (_showGifPicker) {
-                                                _showEmojiPicker = false;
-                                                if (_gifResults.isEmpty) _searchGifs('trending');
-                                              }
+                                              if (_showGifPicker) _showEmojiPicker = false;
                                             }),
                                             borderRadius: BorderRadius.circular(12),
                                             child: Padding(

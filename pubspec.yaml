@@ -123,6 +123,8 @@ flutter:
     - assets/sounds/chime.wav
     - assets/sounds/pop.wav
     - assets/sounds/bell.wav
+    - assets/chat_stickers/
+    - assets/chat_gifs/
     - .env
 
   fonts:

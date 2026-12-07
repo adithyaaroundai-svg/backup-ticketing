@@ -35,6 +35,7 @@ import '../../../tickets/domain/entities/ticket.dart';
 
 import '../../../tickets/presentation/providers/ticket_provider.dart';
 import '../widgets/chat_attachment_renderer.dart';
+import '../widgets/chat_media_picker.dart';
 import '../widgets/forward_message_dialog.dart';
 import '../widgets/chat_voice_recorder.dart';
 import '../widgets/chat_drop_overlay.dart';
@@ -1004,6 +1005,7 @@ class _GlobalChatPageState extends ConsumerState<GlobalChatPage>
                             }
 
                             return Column(
+                              key: ValueKey('support_msg_${msg.id}'),
                               children: [
                                 if (showDateHeader)
                                   _DateHeader(date: msg.createdAt),
@@ -1883,89 +1885,25 @@ class _GlobalChatPageState extends ConsumerState<GlobalChatPage>
     );
   }
 
-  void _showGifPicker() {
-    // Sample GIF URLs (these would normally come from a GIF API like Giphy)
-    final sampleGifs = [
-      'https://media.giphy.com/media/l0MYGb1LuZ3n7dRnO/giphy.gif',
-      'https://media.giphy.com/media/3o7TKr3VTzbhWvzIxe/giphy.gif',
-      'https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif',
-      'https://media.giphy.com/media/xT0xeJpnrWC4XWblEk/giphy.gif',
-      'https://media.giphy.com/media/26BRBKqUiq58P6n0y/giphy.gif',
-      'https://media.giphy.com/media/l4FGuhL4U2WyjdkaY/giphy.gif',
-    ];
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Select GIF'),
-        content: SizedBox(
-          width: 350,
-          height: 300,
-          child: GridView.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 1.5,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: sampleGifs.length,
-            itemBuilder: (context, index) {
-              final gifUrl = sampleGifs[index];
-              return InkWell(
-                onTap: () {
-                  Navigator.of(context).pop();
-                  _sendGif(gifUrl);
-                },
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: context.adaptiveBorder),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      gifUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Center(
-                          child: Icon(
-                            Icons.broken_image,
-                            color: context.adaptiveSlate500,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text('Cancel'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _showGifPicker() async {
+    final picked = await showChatMediaPicker(context);
+    if (picked == null || !mounted) return;
+    _sendChatMedia(picked);
   }
 
-  void _sendGif(String gifUrl) {
+  void _sendChatMedia(ChatMediaPickResult picked) {
     final agent = ref.read(authProvider);
     if (agent == null) return;
 
-    ref
-        .read(chatControllerProvider.notifier)
-        .sendMessage(
+    ref.read(chatControllerProvider.notifier).sendMessage(
           senderId: agent.id,
           senderName: agent.fullName,
           senderRole: agent.role,
-          content: '', // Empty content, as the image will show
+          content: '',
           senderAvatarUrl: agent.avatarUrl,
-          fileUrl: gifUrl,
-          fileName: 'giphy.gif',
-          fileType: 'gif',
+          fileUrl: picked.url,
+          fileName: picked.fileName,
+          fileType: picked.fileType,
         );
   }
 

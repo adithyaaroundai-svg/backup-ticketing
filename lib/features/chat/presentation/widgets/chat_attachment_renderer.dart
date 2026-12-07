@@ -16,6 +16,7 @@ enum ChatAttachmentType {
   none,
   voice,
   gif,
+  sticker,
   image,
   video,
   audio,
@@ -82,6 +83,7 @@ class ChatAttachmentRenderer extends ConsumerWidget {
     if (type == 'voice' || name.startsWith('voice_')) {
       return ChatAttachmentType.voice;
     }
+    if (type == 'sticker' || name.contains('sticker')) return ChatAttachmentType.sticker;
     if (type == 'gif' || name.endsWith('.gif')) return ChatAttachmentType.gif;
     if (['jpg', 'jpeg', 'png', 'webp', 'heic'].contains(type) ||
         name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png') || name.endsWith('.webp')) {
@@ -322,10 +324,13 @@ class ChatAttachmentRenderer extends ConsumerWidget {
           ),
         );
         break;
+      case ChatAttachmentType.sticker:
       case ChatAttachmentType.gif:
       case ChatAttachmentType.image:
         final cachedBytes = ChatImageMemoryCache.get(message.fileUrl!);
         final isGif = type == ChatAttachmentType.gif;
+        final isSticker = type == ChatAttachmentType.sticker;
+        final mediaWidth = isSticker ? 140.0 : 200.0;
 
         // Schedule background precache of full image at most once per remote URL
         if (message.fileUrl != null &&
@@ -339,35 +344,43 @@ class ChatAttachmentRenderer extends ConsumerWidget {
           });
         }
 
+        final fit = isSticker ? BoxFit.contain : BoxFit.cover;
+        // Stickers/GIFs must not keep the previous frame while the next URL loads
+        // (reverse chat lists reuse Image state; gaplessPlayback caused wrong-sticker flash).
+        final allowGapless = !isSticker && !isGif;
+        final imageKey = ValueKey('attach_${message.id}_${message.fileUrl}');
         Widget imageWidget;
         if (cachedBytes != null) {
           imageWidget = Image.memory(
             cachedBytes,
-            width: 200,
-            fit: BoxFit.cover,
-            cacheWidth: isGif ? null : 600,
-            gaplessPlayback: true,
+            key: imageKey,
+            width: mediaWidth,
+            fit: fit,
+            cacheWidth: isGif || isSticker ? null : 600,
+            gaplessPlayback: allowGapless,
           );
         } else if (!kIsWeb && message.fileUrl != null && !message.fileUrl!.startsWith('http') && !message.fileUrl!.startsWith('temp://') && File(message.fileUrl!).existsSync()) {
           imageWidget = Image.file(
             File(message.fileUrl!),
-            width: 200,
-            fit: BoxFit.cover,
-            cacheWidth: isGif ? null : 600,
-            gaplessPlayback: true,
+            key: imageKey,
+            width: mediaWidth,
+            fit: fit,
+            cacheWidth: isGif || isSticker ? null : 600,
+            gaplessPlayback: allowGapless,
           );
         } else if (message.fileUrl!.startsWith('http')) {
           imageWidget = Image.network(
             message.fileUrl!,
-            width: 200,
-            fit: BoxFit.cover,
-            cacheWidth: isGif ? null : 600,
-            gaplessPlayback: true,
+            key: imageKey,
+            width: mediaWidth,
+            fit: fit,
+            cacheWidth: isGif || isSticker ? null : 600,
+            gaplessPlayback: allowGapless,
             loadingBuilder: (_, child, progress) => progress == null
                 ? child
                 : SizedBox(
-                    width: 200,
-                    height: 120,
+                    width: mediaWidth,
+                    height: isSticker ? mediaWidth : 120,
                     child: Center(
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
@@ -378,8 +391,8 @@ class ChatAttachmentRenderer extends ConsumerWidget {
                     ),
                   ),
             errorBuilder: (_, __, ___) => Container(
-              width: 200,
-              height: 80,
+              width: mediaWidth,
+              height: isSticker ? mediaWidth : 80,
               decoration: BoxDecoration(
                 color: Colors.grey.shade200,
                 borderRadius: BorderRadius.circular(8),
@@ -391,8 +404,8 @@ class ChatAttachmentRenderer extends ConsumerWidget {
           );
         } else {
           imageWidget = Container(
-            width: 200,
-            height: 120,
+            width: mediaWidth,
+            height: isSticker ? mediaWidth : 120,
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: BorderRadius.circular(8),
@@ -411,7 +424,7 @@ class ChatAttachmentRenderer extends ConsumerWidget {
               alignment: Alignment.bottomRight,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(isSticker ? 4 : 8),
                   child: imageWidget,
                 ),
                 Positioned(

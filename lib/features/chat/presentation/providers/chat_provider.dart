@@ -223,6 +223,13 @@ class ChatStream extends _$ChatStream {
 
     for (final message in incoming) {
       if (message.channel != channel) continue;
+      // Keep DMs out of group rooms. Mis-tagged media (receiver set, channel left
+      // as support-chat) used to show stickers/GIFs outside the intended DM.
+      if (!isDmChannel(channel) &&
+          message.receiverId != null &&
+          message.receiverId!.trim().isNotEmpty) {
+        continue;
+      }
       if (message.content.contains('[MentionID:') ||
           message.content.toLowerCase().contains('you were mentioned in the support chat')) {
         continue;
@@ -373,6 +380,11 @@ class ChatStream extends _$ChatStream {
       final newMsg = ChatMessage.tryParseRecord(payload.newRecord);
       if (newMsg == null) return;
       if (newMsg.channel != channel) return;
+      if (!isDmChannel(channel) &&
+          newMsg.receiverId != null &&
+          newMsg.receiverId!.trim().isNotEmpty) {
+        return;
+      }
       if (newMsg.content.contains('[MentionID:') ||
           newMsg.content.toLowerCase().contains('you were mentioned in the support chat')) {
         return;
@@ -471,6 +483,11 @@ class ChatStream extends _$ChatStream {
     } else if (payload.eventType == PostgresChangeEvent.update) {
       final updatedMsg = ChatMessage.tryParseRecord(payload.newRecord);
       if (updatedMsg == null || updatedMsg.channel != channel) return;
+      if (!isDmChannel(channel) &&
+          updatedMsg.receiverId != null &&
+          updatedMsg.receiverId!.trim().isNotEmpty) {
+        return;
+      }
 
       final currentUserId = ref.read(authProvider)?.id;
       if (updatedMsg.receiverId != null &&
@@ -1900,6 +1917,13 @@ class ChatController extends _$ChatController {
     // The optimistic message is injected synchronously; DB write happens in background.
     final messageId = const Uuid().v4();
 
+    // Any send with a receiver is a DM. Never persist those under a group channel
+    // (e.g. default support-chat), or stickers/GIFs leak into other chats.
+    final effectiveChannel =
+        (receiverId != null && receiverId.trim().isNotEmpty && !isDmChannel(channel))
+            ? 'dm'
+            : channel;
+
     // Create optimistic message
     final optimisticMessage = ChatMessage(
       id: messageId,
@@ -1916,16 +1940,16 @@ class ChatController extends _$ChatController {
       fileUrl: fileUrl,
       fileName: fileName,
       fileType: fileType,
-      channel: channel,
+      channel: effectiveChannel,
       isForwarded: isForwarded,
       richTextDelta: richTextDelta,
     );
 
     // Inject optimistic message — appears in chat at 0ms latency
-    if (receiverId != null) {
+    if (receiverId != null && receiverId.trim().isNotEmpty) {
       ref.read(dmStreamProvider(receiverId).notifier).injectOptimisticMessage(optimisticMessage);
     } else {
-      ref.read(chatStreamProvider(channel).notifier).injectOptimisticMessage(optimisticMessage);
+      ref.read(chatStreamProvider(effectiveChannel).notifier).injectOptimisticMessage(optimisticMessage);
     }
 
     // Fire-and-forget DB insert; Realtime will echo it back and
@@ -1946,7 +1970,7 @@ class ChatController extends _$ChatController {
         fileUrl: fileUrl,
         fileName: fileName,
         fileType: fileType,
-        channel: channel,
+        channel: effectiveChannel,
         isForwarded: isForwarded,
       ).catchError((e, st) {
         debugPrint('sendMessage DB error: $e');
