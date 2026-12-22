@@ -643,6 +643,9 @@ class _TopNav extends ConsumerWidget {
     final isAdarsh =
         (currentUser?.fullName.toLowerCase().contains('adarsh') == true) ||
         (currentUser?.username.toLowerCase().contains('adarsh') == true);
+    final isAkash =
+        (currentUser?.fullName.toLowerCase().contains('akash') == true) ||
+        (currentUser?.username.toLowerCase().contains('akash') == true);
 
     // Main navigation items (left side)
     final isSalesChannel = currentPath.startsWith('/sales-channel');
@@ -868,12 +871,13 @@ class _TopNav extends ConsumerWidget {
             path: '/leads',
             isActive: currentPath.startsWith('/leads'),
           ),
-        if (!(currentUser?.isSupport == true ||
-                currentUser?.isHR == true ||
-                currentUser?.isSupportHead == true) &&
-            currentUser?.isTeleCaller != true &&
-            currentUser?.isSoftwareDeveloper != true &&
-            currentUser?.isDigitalMarketing != true)
+        if (isAkash ||
+            (!(currentUser?.isSupport == true ||
+                    currentUser?.isHR == true ||
+                    currentUser?.isSupportHead == true) &&
+                currentUser?.isTeleCaller != true &&
+                currentUser?.isSoftwareDeveloper != true &&
+                currentUser?.isDigitalMarketing != true))
           _TopNavItem(
             label: 'Proposals',
             icon: LucideIcons.fileText,
@@ -916,11 +920,12 @@ class _TopNav extends ConsumerWidget {
                 path: '/deals',
                 isActive: currentPath.startsWith('/deals'),
               ),
-            if (!(currentUser?.isSupport == true ||
-                    currentUser?.isHR == true ||
-                    currentUser?.isSupportHead == true) &&
-                currentUser?.isSoftwareDeveloper != true &&
-                currentUser?.isDigitalMarketing != true)
+            if (isAkash ||
+                (!(currentUser?.isSupport == true ||
+                        currentUser?.isHR == true ||
+                        currentUser?.isSupportHead == true) &&
+                    currentUser?.isSoftwareDeveloper != true &&
+                    currentUser?.isDigitalMarketing != true))
               _DropdownItem(
                 label: 'Proposals',
                 icon: LucideIcons.fileText,
