@@ -56,8 +56,8 @@ class AppShell extends StatelessWidget {
         final user = auth.user;
         if (user == null) return child;
         final themeType = ref.watch(themeProvider);
-        final isPink = themeType == AppThemeType.pink;
-        final isDark = themeType != AppThemeType.white;
+        final isDark = themeType.isDark;
+        final hasDarkBar = isDark || themeType.navColor != null;
         final navItems = _navItemsFor(user.role);
         final currentPath = GoRouterState.of(context).uri.path;
         final wide = MediaQuery.of(context).size.width >= 900;
@@ -65,15 +65,12 @@ class AppShell extends StatelessWidget {
         final sidebar = _Sidebar(
           navItems: navItems,
           currentPath: currentPath,
-          isPink: isPink,
+          isPink: themeType == AppThemeType.pink,
         );
 
-        final barColor = isPink
-            ? AppColors.pinkThemeNav
-            : isDark
-                ? AppColors.slate900
-                : Colors.white;
-        final barForeground = isDark || isPink ? Colors.white : AppColors.slate900;
+        final barColor = themeType.navColor ??
+            (isDark ? AppColors.slate900 : Colors.white);
+        final barForeground = hasDarkBar ? Colors.white : AppColors.slate900;
 
         return Scaffold(
           backgroundColor: isDark ? AppColors.slate950 : AppColors.background,
@@ -83,7 +80,7 @@ class AppShell extends StatelessWidget {
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             shape: Border(
-              bottom: BorderSide(color: isDark || isPink ? Colors.white12 : AppColors.border),
+              bottom: BorderSide(color: hasDarkBar ? Colors.white12 : AppColors.border),
             ),
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
@@ -101,7 +98,7 @@ class AppShell extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
                     decoration: BoxDecoration(
-                      color: isDark || isPink ? Colors.white.withValues(alpha: 0.08) : AppColors.slate100,
+                      color: hasDarkBar ? Colors.white.withValues(alpha: 0.08) : AppColors.slate100,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(

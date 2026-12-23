@@ -1023,17 +1023,12 @@ class _TopNav extends ConsumerWidget {
     ];
 
     final themeType = ref.watch(themeProvider);
-    final isPinkTheme = themeType == AppThemeType.pink;
 
     return Container(
       height: 64,
       decoration: BoxDecoration(
-        color: isPinkTheme ? AppColors.pinkThemeNav : null,
-        gradient: isPinkTheme ? null : const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [AppColors.primaryDark, AppColors.slate900],
-        ),
+        color: themeType.navColor,
+        gradient: themeType.navGradient,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.15),
@@ -2159,9 +2154,7 @@ class _BottomNav extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeType = ref.watch(themeProvider);
-    final isPinkTheme = themeType == AppThemeType.pink;
-    final isWhiteTheme = themeType == AppThemeType.white;
-    final isLight = isWhiteTheme;
+    final isLight = themeType.isLight;
 
     final int totalDmUnread = ref.watch(dmConversationsProvider.select<int>((map) => map.values.fold<int>(0, (sum, conv) => sum + (conv.isOpen ? 0 : conv.unreadCount))));
     final List<String> customChannelIds = ref.watch(customChannelsProvider).asData?.value.map((c) => c.id).toList() ?? [];
@@ -2171,16 +2164,16 @@ class _BottomNav extends ConsumerWidget {
     final currentUser = ref.watch(authProvider);
     final isMarketingAI = currentUser?.isMarketingAI == true;
 
-    final bgColor = isLight 
-        ? Colors.white 
-        : const Color(0xFF1A1D21);
+    final bgColor = isLight
+        ? (themeType.mainBackgroundColor ?? Colors.white)
+        : (themeType.mainBackgroundColor ?? const Color(0xFF1A1D21));
     
     final isSalesChannel = currentPath.startsWith('/sales-channel');
     final isMobileAppSalesChannel = currentPath.startsWith('/mobile-app-sales');
 
     final unselectedColor = isLight ? Colors.black54 : Colors.white.withValues(alpha: 0.6);
-    final selectedColor = isLight 
-        ? (isPinkTheme ? AppColors.pinkThemeSidebar : AppColors.primary)
+    final selectedColor = isLight
+        ? themeType.accentColor
         : Colors.white;
 
     final destinations = <NavigationDestination>[
@@ -2268,10 +2261,8 @@ class _BottomNav extends ConsumerWidget {
       selectedIndex = 3;
     }
 
-    final indicatorColor = isLight 
-        ? (isPinkTheme 
-            ? AppColors.pinkThemeSidebar.withValues(alpha: 0.12)
-            : AppColors.primary.withValues(alpha: 0.12))
+    final indicatorColor = isLight
+        ? themeType.accentColor.withValues(alpha: 0.12)
         : Colors.white.withValues(alpha: 0.12);
     
     return SafeArea(
@@ -2375,8 +2366,8 @@ class _UserProfile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentUser = ref.watch(authProvider);
-    final themeMode = ref.watch(themeProvider);
-    final isDark = themeMode == ThemeMode.dark;
+    final themeType = ref.watch(themeProvider);
+    final isDark = themeType.isDark;
 
     return PopupMenuButton<int>(
       tooltip: '${currentUser?.fullName ?? 'User'} (${currentUser?.role ?? 'Role'})',
@@ -2404,7 +2395,7 @@ class _UserProfile extends ConsumerWidget {
           context.go('/profile');
         } else if (value == 1) {
           final currentTheme = ref.read(themeProvider);
-          final nextTheme = currentTheme == AppThemeType.white
+          final nextTheme = currentTheme.isLight
               ? AppThemeType.blueGradient
               : AppThemeType.white;
           ref.read(themeProvider.notifier).setTheme(nextTheme);
@@ -2464,19 +2455,19 @@ class MobileHomePage extends ConsumerWidget {
     
     final currentUser = ref.watch(authProvider);
     final themeType = ref.watch(themeProvider);
-    final isPinkTheme = themeType == AppThemeType.pink;
-    final isWhiteTheme = themeType == AppThemeType.white;
-    final isLight = isWhiteTheme;
-    
-    // Background color of body: white for light theme, dark gray for dark theme
-    final bgColor = isWhiteTheme ? Colors.white : const Color(0xFF1A1D21); 
-    
-    final appBarBgColor = isWhiteTheme 
-        ? Colors.white 
-        : (isPinkTheme ? AppColors.pinkThemeNav : const Color(0xFF1A1D21));
-    final topBarTextColor = isWhiteTheme ? Colors.black87 : Colors.white;
-    final topBarIconColor = isWhiteTheme ? Colors.black87 : Colors.white.withValues(alpha: 0.8);
-    final topBarButtonBg = isWhiteTheme ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.15);
+    final isLight = themeType.isLight;
+
+    // Background color of body: light surface for light themes, dark gray for dark themes
+    final bgColor = isLight
+        ? (themeType.mainBackgroundColor ?? Colors.white)
+        : (themeType.mainBackgroundColor ?? const Color(0xFF1A1D21));
+
+    final appBarBgColor = isLight
+        ? (themeType.mainBackgroundColor ?? Colors.white)
+        : (themeType.navColor ?? const Color(0xFF1A1D21));
+    final topBarTextColor = isLight ? Colors.black87 : Colors.white;
+    final topBarIconColor = isLight ? Colors.black87 : Colors.white.withValues(alpha: 0.8);
+    final topBarButtonBg = isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.15);
 
     return MainLayout(
       currentPath: '/mobile-home',
@@ -2585,24 +2576,18 @@ class _LeftNav extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeType = ref.watch(themeProvider);
-    final isPinkTheme = themeType == AppThemeType.pink;
-    final isWhiteTheme = themeType == AppThemeType.white;
-    final isLight = isWhiteTheme;
+    final isLight = themeType.isLight;
 
     final isMobile = MediaQuery.of(context).size.width <= 900;
-    
+
     return Container(
       decoration: BoxDecoration(
         color: (isMobile && isLight)
-            ? Colors.white
-            : (isPinkTheme && !isMobile ? AppColors.pinkThemeSidebar : null),
-        gradient: (isMobile && isLight) || isPinkTheme
+            ? (themeType.mainBackgroundColor ?? Colors.white)
+            : (!isMobile ? themeType.sidebarColor : null),
+        gradient: (isMobile && isLight)
             ? null
-            : const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [AppColors.primaryDark, AppColors.slate900],
-              ),
+            : themeType.sidebarGradient,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.15),
@@ -2752,16 +2737,12 @@ class _CollapsibleTicketPane extends ConsumerWidget {
         if (!isOpen)
           Consumer(
             builder: (context, ref, _) {
-              final isPinkTheme = ref.watch(themeProvider) == AppThemeType.pink;
+              final themeType = ref.watch(themeProvider);
               return Container(
                 width: 24,
                 decoration: BoxDecoration(
-                  color: isPinkTheme ? AppColors.pinkThemeSidebar : null,
-                  gradient: isPinkTheme ? null : const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [AppColors.primaryDark, AppColors.slate900],
-                  ),
+                  color: themeType.sidebarColor,
+                  gradient: themeType.sidebarGradient,
               border: Border(
                 right: BorderSide(color: Color(0x1AFFFFFF), width: 1),
               ),
@@ -2812,17 +2793,12 @@ class _SecondLeftNav extends ConsumerWidget {
     final sectionTitle = isSalesChannel ? 'Recent Sales' : 'Recent Tickets';
 
     final themeType = ref.watch(themeProvider);
-    final isPinkTheme = themeType == AppThemeType.pink;
 
     return Container(
       width: 240,
       decoration: BoxDecoration(
-        color: isPinkTheme ? AppColors.pinkThemeSidebar : null,
-        gradient: isPinkTheme ? null : const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.primaryDark, AppColors.slate900],
-        ),
+        color: themeType.sidebarColor,
+        gradient: themeType.sidebarGradient,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.15),
@@ -2940,18 +2916,14 @@ class _ChannelsListState extends ConsumerState<_ChannelsList> {
 
     final isMobile = MediaQuery.of(context).size.width <= 900;
     final themeType = ref.watch(themeProvider);
-    final isPinkTheme = themeType == AppThemeType.pink;
-    final isWhiteTheme = themeType == AppThemeType.white;
-    final isLight = isWhiteTheme;
+    final isLight = themeType.isLight;
 
     // Adaptive colors
     final textColorPrimary = isMobile && isLight ? Colors.black87 : Colors.white;
     final textColor70 = isMobile && isLight ? Colors.black87 : Colors.white70;
     final textColor54 = isMobile && isLight ? Colors.black54 : Colors.white54;
     final activeBgColor = isMobile && isLight
-        ? (isPinkTheme
-            ? AppColors.pinkThemeSidebar.withValues(alpha: 0.15)
-            : AppColors.primary.withValues(alpha: 0.12))
+        ? themeType.accentColor.withValues(alpha: 0.12)
         : Colors.white.withValues(alpha: 0.1);
 
     return SingleChildScrollView(

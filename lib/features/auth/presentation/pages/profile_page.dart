@@ -1939,29 +1939,15 @@ class _ThemeSelector extends ConsumerWidget {
         Wrap(
           spacing: 16,
           runSpacing: 16,
-          children: [
-            _buildThemeOption(
+          children: AppThemeType.values.map((type) {
+            return _buildThemeOption(
               context: context,
-              title: 'White (Light)',
-              type: AppThemeType.white,
+              title: type.displayName,
+              type: type,
               currentTheme: currentTheme,
-              onSelect: () => ref.read(themeProvider.notifier).setTheme(AppThemeType.white),
-            ),
-            _buildThemeOption(
-              context: context,
-              title: 'Blue Gradient (Dark)',
-              type: AppThemeType.blueGradient,
-              currentTheme: currentTheme,
-              onSelect: () => ref.read(themeProvider.notifier).setTheme(AppThemeType.blueGradient),
-            ),
-            _buildThemeOption(
-              context: context,
-              title: 'Pink (Dark)',
-              type: AppThemeType.pink,
-              currentTheme: currentTheme,
-              onSelect: () => ref.read(themeProvider.notifier).setTheme(AppThemeType.pink),
-            ),
-          ],
+              onSelect: () => ref.read(themeProvider.notifier).setTheme(type),
+            );
+          }).toList(),
         ),
       ],
     );
@@ -2006,7 +1992,24 @@ class _ThemeSelector extends ConsumerWidget {
               size: 20,
               color: isSelected ? primaryColor : context.adaptiveSlate400,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: type.previewColors,
+                ),
+                border: Border.all(
+                  color: context.adaptiveSlate300,
+                  width: 1,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
             Text(
               title,
               style: TextStyle(
@@ -2018,6 +2021,94 @@ class _ThemeSelector extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FontStyleSelector extends ConsumerWidget {
+  const _FontStyleSelector();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentFont = ref.watch(fontStyleProvider);
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              LucideIcons.type,
+              size: 20,
+              color: context.adaptiveSlate500,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Font Style',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: context.adaptiveSlate900,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          children: AppFontStyle.values.map((style) {
+            final isSelected = style == currentFont;
+            return InkWell(
+              onTap: () => ref.read(fontStyleProvider.notifier).setFontStyle(style),
+              borderRadius: BorderRadius.circular(12),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? primaryColor.withValues(alpha: 0.1)
+                      : context.adaptiveCard,
+                  border: Border.all(
+                    color: isSelected ? primaryColor : context.adaptiveSlate200,
+                    width: 2,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: primaryColor.withValues(alpha: 0.15),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : [],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isSelected ? LucideIcons.checkCircle2 : LucideIcons.circle,
+                      size: 20,
+                      color: isSelected ? primaryColor : context.adaptiveSlate400,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      style.displayName,
+                      style: style.previewTextStyle(
+                        fontSize: 14,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected ? primaryColor : context.adaptiveSlate700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 }
@@ -2069,7 +2160,7 @@ class _DisplaySettingsSectionState extends ConsumerState<_DisplaySettingsSection
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.adaptiveSlate900),
                       ),
                       Text(
-                        'Theme, colour, and table text size',
+                        'Theme, font style, and table text size',
                         style: TextStyle(fontSize: 12, color: context.adaptiveSlate500),
                       ),
                     ],
@@ -2089,9 +2180,12 @@ class _DisplaySettingsSectionState extends ConsumerState<_DisplaySettingsSection
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _ColorSelector(currentHex: widget.user?.displayColor),
-                const Divider(height: 32),
+                // Display Color hidden for now
+                // _ColorSelector(currentHex: widget.user?.displayColor),
+                // const Divider(height: 32),
                 const _ThemeSelector(),
+                const Divider(height: 32),
+                const _FontStyleSelector(),
                 const Divider(height: 32),
                 Text(
                   'Ticket Table Font Size',

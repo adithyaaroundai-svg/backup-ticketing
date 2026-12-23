@@ -34,14 +34,15 @@ class _DeveloperCrmEntryAppState extends riverpod.ConsumerState<DeveloperCrmEntr
           if (_router == null) {
             _router = buildDevCrmRouter(auth, widget.onExit);
           }
+          final fontStyle = ref.watch(fontStyleProvider);
           return MaterialApp.router(
             debugShowCheckedModeBanner: false,
             title: 'Project Tracker',
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme.copyWith(
+            theme: AppTheme.buildLightTheme(fontStyle: fontStyle),
+            darkTheme: AppTheme.buildDarkTheme(fontStyle: fontStyle).copyWith(
               scaffoldBackgroundColor: AppColors.slate950,
             ),
-            themeMode: ref.watch(themeProvider) == AppThemeType.white
+            themeMode: ref.watch(themeProvider).isLight
                 ? ThemeMode.light
                 : ThemeMode.dark,
             routerConfig: _router,

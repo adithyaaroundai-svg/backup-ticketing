@@ -1,7 +1,7 @@
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
+import 'theme_provider.dart';
 
 class AppTheme {
   // Enterprise shadow presets
@@ -39,7 +39,12 @@ class AppTheme {
     ),
   ];
 
-  static ThemeData get lightTheme {
+  static ThemeData get lightTheme => buildLightTheme();
+
+  static ThemeData buildLightTheme({
+    AppFontStyle fontStyle = AppFontStyle.inter,
+  }) {
+    final fontFamily = fontStyle.fontFamily;
     final theme = FlexThemeData.light(
       colors: const FlexSchemeColor(
         primary: AppColors.primary,
@@ -84,11 +89,13 @@ class AppTheme {
       visualDensity: VisualDensity.comfortable,
       useMaterial3: true,
       swapLegacyOnMaterial3: true,
-      fontFamily: GoogleFonts.inter().fontFamily,
+      fontFamily: fontFamily,
     );
-    
+
     return theme.copyWith(
-      textTheme: theme.textTheme.apply(fontFamilyFallback: const ['FallbackFont']),
+      textTheme: fontStyle
+          .applyToTextTheme(theme.textTheme)
+          .apply(fontFamilyFallback: const ['FallbackFont']),
       scaffoldBackgroundColor: AppColors.background,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.white,
@@ -101,7 +108,7 @@ class AppTheme {
           color: AppColors.slate900,
           fontSize: 18,
           fontWeight: FontWeight.w600,
-          fontFamily: GoogleFonts.inter().fontFamily,
+          fontFamily: fontFamily,
           fontFamilyFallback: const ['FallbackFont'],
         ),
       ),
@@ -123,7 +130,7 @@ class AppTheme {
         labelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w500,
-          fontFamily: GoogleFonts.inter().fontFamily,
+          fontFamily: fontFamily,
         ),
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -139,7 +146,7 @@ class AppTheme {
         contentTextStyle: TextStyle(
           color: Colors.white,
           fontSize: 14,
-          fontFamily: GoogleFonts.inter().fontFamily,
+          fontFamily: fontFamily,
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         behavior: SnackBarBehavior.floating,
@@ -154,7 +161,12 @@ class AppTheme {
     );
   }
 
-  static ThemeData get darkTheme {
+  static ThemeData get darkTheme => buildDarkTheme();
+
+  static ThemeData buildDarkTheme({
+    AppFontStyle fontStyle = AppFontStyle.inter,
+  }) {
+    final fontFamily = fontStyle.fontFamily;
     final theme = FlexThemeData.dark(
       colors: const FlexSchemeColor(
         primary: AppColors.primaryLight,
@@ -192,11 +204,13 @@ class AppTheme {
       visualDensity: VisualDensity.comfortable,
       useMaterial3: true,
       swapLegacyOnMaterial3: true,
-      fontFamily: GoogleFonts.inter().fontFamily,
+      fontFamily: fontFamily,
     );
-    
+
     return theme.copyWith(
-      textTheme: theme.textTheme.apply(fontFamilyFallback: const ['FallbackFont']),
+      textTheme: fontStyle
+          .applyToTextTheme(theme.textTheme)
+          .apply(fontFamilyFallback: const ['FallbackFont']),
       scaffoldBackgroundColor: Colors.transparent,
       cardTheme: CardThemeData(
         color: Colors.white.withValues(alpha: 0.05),

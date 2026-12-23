@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/design_system/theme/app_theme.dart';
-import 'core/design_system/theme/app_colors.dart';
 import 'core/design_system/theme/theme_provider.dart';
 import 'core/error/friendly_error.dart';
 import 'features/dashboard/presentation/pages/agent_dashboard_page.dart';
@@ -651,33 +650,21 @@ class TallyCareApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final appThemeType = ref.watch(themeProvider);
-    final themeMode = appThemeType == AppThemeType.white ? ThemeMode.light : ThemeMode.dark;
+    final fontStyle = ref.watch(fontStyleProvider);
+    final themeMode = appThemeType.isLight ? ThemeMode.light : ThemeMode.dark;
 
     return MaterialApp.router(
       title: 'TallyCare',
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
+      theme: AppTheme.buildLightTheme(fontStyle: fontStyle),
+      darkTheme: AppTheme.buildDarkTheme(fontStyle: fontStyle),
       themeMode: themeMode,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
-        final isDark = themeMode == ThemeMode.dark;
-        final isPink = appThemeType == AppThemeType.pink;
-        
         return Container(
           decoration: BoxDecoration(
-            color: isPink ? AppColors.pinkThemeMain : null,
-            gradient: isDark && !isPink
-                ? const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF0F172A),
-                      Color(0xFF1E3A8A),
-                      Color(0xFF020617),
-                    ],
-                  )
-                : null,
+            color: appThemeType.mainBackgroundColor,
+            gradient: appThemeType.mainBackgroundGradient,
           ),
           child: AppUpdateGate(child: child ?? const SizedBox()),
         );
